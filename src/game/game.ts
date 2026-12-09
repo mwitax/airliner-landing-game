@@ -160,6 +160,8 @@ export class Game {
   }
 
   startFlight(scenario: Scenario): void {
+    // Restarting from the pause menu must undo the pause's audio suspend.
+    this.audio.setSuspended(false);
     this.scenario = scenario;
     const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
     this.windSettings = randomWind(seed);
@@ -530,6 +532,14 @@ export class Game {
 
   private updateHints(v: AircraftView): void {
     if (this.mode !== 'flying') return;
+    const dest = destinationRunway();
+    // Past the far end and still flying: the restart prompt stays up whatever hint came before.
+    const pastEnd = v.x > dest.threshold + dest.length + 200 && v.radioAlt > 20;
+    if (pastEnd && this.landing.phase !== 'done') {
+      const text = 'Missed the runway: press Backspace to fly the approach again';
+      if (this.hint?.text !== text) this.hint = { text, at: this.clock };
+      return;
+    }
     // On the first landing of the session, point out reverse thrust once the mains are down.
     if (v.reverse > 0) this.reverseTaught = true;
     if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
@@ -538,7 +548,6 @@ export class Game {
     }
     if (!this.hint) return;
     const age = this.clock - this.hint.at;
-    const dest = destinationRunway();
     if (this.hint.text.startsWith('Reverse')) {
       if (age > 7 || v.reverse > 0) this.hint = null;
     } else if (this.scenario === 'flight') {
@@ -551,10 +560,6 @@ export class Game {
       }
     } else if (age > 9) {
       this.hint = null;
-    }
-    const pastEnd = v.x > dest.threshold + dest.length + 200 && v.radioAlt > 20;
-    if (pastEnd && this.landing.phase !== 'done') {
-      this.hint = { text: 'Missed the runway: press Backspace to fly the approach again', at: this.hint?.at ?? this.clock };
     }
   }
 
