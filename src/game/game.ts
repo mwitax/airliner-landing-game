@@ -556,7 +556,7 @@ export class Game {
     if (v.reverse > 0) this.reverseTaught = true;
     if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
       this.reverseTaught = true;
-      this.hint = { text: 'Reverse thrust: pull to idle, then press ← again', at: this.clock };
+      this.hint = { text: 'Reverse thrust: pull to idle, then press ↓ again', at: this.clock };
     }
     if (!this.hint) return;
     const age = this.clock - this.hint.at;
@@ -564,7 +564,7 @@ export class Game {
       if (age > 7 || v.reverse > 0) this.hint = null;
     } else if (this.scenario === 'flight') {
       if (v.engineMode === 'running' && this.hint.text.startsWith('Press I')) {
-        this.hint = { text: 'Full throttle (→), rotate at 105 kt (↑), then gear up (G)', at: this.clock };
+        this.hint = { text: 'Full throttle (↑), rotate at 105 kt (←), then gear up (G)', at: this.clock };
       } else if (v.radioAlt > 60 && this.hint.text.startsWith('Full throttle')) {
         this.hint = { text: `Fly to ${dest.name}, then descend onto the 3° glide path`, at: this.clock };
       } else if (this.hint.text.startsWith('Fly to') && age > 8) {

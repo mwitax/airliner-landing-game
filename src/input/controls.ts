@@ -9,10 +9,11 @@ const C = physicsConfig.controls;
 export type KeyState = Pick<Keyboard, 'isDown' | 'shift'>;
 
 export const KEYS = {
-  pitchUp: ['ArrowUp', 'KeyW'],
-  pitchDown: ['ArrowDown', 'KeyS'],
-  throttleUp: ['ArrowRight', 'KeyD'],
-  throttleDown: ['ArrowLeft', 'KeyA'],
+  // The aircraft faces right: back (left) raises the nose, forward lowers it.
+  pitchUp: ['ArrowLeft', 'KeyA'],
+  pitchDown: ['ArrowRight', 'KeyD'],
+  throttleUp: ['ArrowUp', 'KeyW'],
+  throttleDown: ['ArrowDown', 'KeyS'],
   brakes: ['Space', 'KeyB'],
 };
 

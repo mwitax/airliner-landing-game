@@ -27,7 +27,7 @@ the task numbers below, e.g. `(2.1-2.3)`.
     `pitch.autoTrimRate`).
   - Listen to the engine, wind, horn and callouts; check speech works (it needs a system voice,
     otherwise it falls back to a beep).
-  - Reverse thrust: added. On the ground only, behind an idle gate (pull to idle, then press ← again).
+  - Reverse thrust: added. On the ground only, behind an idle gate (pull to idle, then press ↓ again).
     From a 115 kt touchdown, full brakes stop in 16 s / 530 m, full brakes and reverse in 13 s /
     450 m. Strength is `engine.reverse.maxThrustFraction`. Fly it and judge the feel and sound.
   - Idle creep: at flight idle the propellers out-push rolling friction, so on the runway the

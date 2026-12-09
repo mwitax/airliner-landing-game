@@ -49,9 +49,9 @@ function keyCap(ctx: Ctx, key: string, x: number, y: number): number {
 }
 
 export const CONTROL_LIST: [string, string][] = [
-  ['↑ ↓ / W S', 'Pitch (hold Shift for fine control)'],
-  ['→ ← / D A', 'Throttle up / down · X idle'],
-  ['← / A', 'Reverse: at idle on the ground, press again'],
+  ['← → / A D', 'Nose up / down (hold Shift for fine control)'],
+  ['↑ ↓ / W S', 'Throttle up / down · X idle'],
+  ['↓ / S', 'Reverse: at idle on the ground, press again'],
   ['F / Shift+F', 'Flaps down / up a stage'],
   ['G', 'Landing gear'],
   ['Space / B', 'Wheel brakes'],

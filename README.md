@@ -17,8 +17,8 @@ Click or press a key once in the page to turn on sound (browsers block audio unt
 
 | Key | Action |
 | --- | --- |
-| ↑ ↓ / W S | Pitch (hold Shift for fine control) |
-| → ← / D A | Throttle up / down, X for idle |
+| ← → / A D | Nose up / down (hold Shift for fine control) |
+| ↑ ↓ / W S | Throttle up / down, X for idle; ↓ again at idle on the ground for reverse |
 | F / Shift+F | Flaps down / up one stage (0, 1, 2) |
 | G | Landing gear |
 | Space / B | Wheel brakes |
