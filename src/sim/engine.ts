@@ -4,6 +4,7 @@ import { airDensity } from './aero';
 import type { SimEvent } from './events';
 
 const cfg = physicsConfig.engine;
+const rev = cfg.reverse;
 
 export type EngineMode = 'off' | 'starting' | 'running';
 
@@ -22,6 +23,12 @@ export function targetN(throttle: number): number {
   return cfg.idleN + clamp(throttle, 0, 1) * (1 - cfg.idleN);
 }
 
+/** Steady-state engine speed for the lever, which is either forward of idle or in reverse. */
+export function leverTargetN(throttle: number, reverse: number): number {
+  if (reverse > 0) return cfg.idleN + clamp(reverse, 0, 1) * (rev.maxN - cfg.idleN);
+  return targetN(throttle);
+}
+
 /** Spool time constant: turbines accelerate sluggishly at low RPM. */
 function spoolTau(n: number, up: boolean): number {
   const base = up ? cfg.spoolUpTime : cfg.spoolDownTime;
@@ -37,6 +44,7 @@ export interface EngineCommands {
 export function stepEngine(
   e: EngineState,
   throttle: number,
+  reverse: number,
   airspeed: number,
   cmd: EngineCommands,
   dt: number,
@@ -67,7 +75,7 @@ export function stepEngine(
       break;
     }
     case 'running': {
-      const target = targetN(throttle);
+      const target = leverTargetN(throttle, reverse);
       e.n = expApproach(e.n, target, spoolTau(e.n, target > e.n), dt);
       break;
     }
@@ -82,10 +90,20 @@ export function thrustFraction(e: EngineState): number {
   return cfg.idleThrustFraction + (1 - cfg.idleThrustFraction) * Math.pow(k, cfg.thrustExponent);
 }
 
-export function engineThrust(e: EngineState, airspeed: number, altitude: number): number {
+/**
+ * Net propeller thrust, N. `reverser` is the blade position, 0 in forward pitch
+ * and 1 in full reverse pitch; the thrust is negative once reverse wins.
+ */
+export function engineThrust(e: EngineState, airspeed: number, altitude: number, reverser = 0): number {
   const lapse = Math.max(cfg.minLapseFactor, 1 - cfg.thrustLapsePerMs * Math.max(0, airspeed));
   const density = Math.pow(airDensity(altitude) / physicsConfig.environment.seaLevelDensity, cfg.densityExponent);
-  return cfg.maxStaticThrust * thrustFraction(e) * lapse * density;
+  const power = thrustFraction(e);
+  const forward = power * lapse;
+  // Scaled so full reverse power gives maxThrustFraction. A reversed propeller
+  // does not lose thrust with speed the way a forward one does.
+  const backward = (power * rev.maxThrustFraction) / thrustFraction({ mode: 'running', n: rev.maxN });
+  const r = clamp(reverser, 0, 1);
+  return cfg.maxStaticThrust * density * (forward * (1 - r) - backward * r);
 }
 
 /** Thrust a lever position settles at, for trimming. */

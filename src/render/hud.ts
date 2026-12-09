@@ -4,7 +4,7 @@ import { clamp, FPM, FT, KT, NM, RAD } from '../core/math';
 import type { Warning } from '../game/callouts';
 import type { GhostData } from '../game/replay';
 import { flapParams } from '../sim/aero';
-import { targetN } from '../sim/engine';
+import { leverTargetN } from '../sim/engine';
 import type { AircraftView } from '../sim/view';
 
 type Ctx = CanvasRenderingContext2D;
@@ -386,7 +386,7 @@ function systems(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numbe
   ctx.beginPath();
   ctx.arc(gx, gy, r, a0, angleOf(v.n));
   ctx.stroke();
-  const cmdA = angleOf(targetN(v.throttle));
+  const cmdA = angleOf(leverTargetN(v.throttle, v.reverse));
   ctx.strokeStyle = UI.cyan;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -398,18 +398,34 @@ function systems(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numbe
   const engLabel = v.engineMode === 'running' ? 'RUN' : v.engineMode === 'starting' ? 'START' : 'OFF';
   const engColor = v.engineMode === 'running' ? UI.green : v.engineMode === 'starting' ? UI.amber : UI.red;
   text(ctx, `ENG ${engLabel}`, gx, y + h - 34, 11, engColor, 'center', 700);
-  text(ctx, `THR ${(d.thrustFrac * 100).toFixed(0)}%`, gx, y + h - 17, 10, UI.dim, 'center', 700);
+  // Green once the blades are fully in reverse pitch, amber while they move.
+  const revColor = v.reverser > 0.98 ? UI.green : v.reverser > 0.02 ? UI.amber : UI.dim;
+  if (v.reverser > 0.02) {
+    text(ctx, `REV ${Math.abs(d.thrustFrac * 100).toFixed(0)}%`, gx, y + h - 17, 10, revColor, 'center', 700);
+  } else {
+    text(ctx, `THR ${(d.thrustFrac * 100).toFixed(0)}%`, gx, y + h - 17, 10, UI.dim, 'center', 700);
+  }
 
-  // Throttle lever.
+  // Throttle lever: forward range above the idle gate, reverse range below it.
   const lx = x + 110;
   const ly0 = y + 18;
   const lh = h - 46;
+  const fwdH = Math.round(lh * 0.74);
+  const idleY = ly0 + fwdH;
   label(ctx, 'THR', lx - 9, y + 9);
-  roundRect(ctx, lx - 3, ly0, 6, lh, 3, 'rgba(255,255,255,0.12)');
-  const handleY = ly0 + lh - v.throttle * lh;
-  roundRect(ctx, lx - 12, handleY - 5, 24, 10, 3, UI.cyan);
+  roundRect(ctx, lx - 3, ly0, 6, fwdH, 3, 'rgba(255,255,255,0.12)');
+  roundRect(ctx, lx - 3, idleY + 4, 6, lh - fwdH - 4, 3, 'rgba(255,194,61,0.18)');
+  ctx.strokeStyle = UI.dim;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(lx - 8, idleY + 2);
+  ctx.lineTo(lx + 8, idleY + 2);
+  ctx.stroke();
+  const handleY = v.reverse > 0 ? idleY + 2 + v.reverse * (lh - fwdH - 2) : idleY - v.throttle * fwdH;
+  roundRect(ctx, lx - 12, handleY - 5, 24, 10, 3, v.reverse > 0 ? UI.amber : UI.cyan);
   text(ctx, 'MAX', lx + 16, ly0 + 2, 8, UI.dim);
-  text(ctx, 'IDLE', lx + 16, ly0 + lh - 2, 8, UI.dim);
+  text(ctx, 'IDLE', lx + 16, idleY, 8, UI.dim);
+  text(ctx, 'REV', lx + 16, ly0 + lh - 2, 8, revColor);
 
   // Flaps.
   const fx = x + 168;

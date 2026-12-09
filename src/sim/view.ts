@@ -19,6 +19,9 @@ export interface AircraftView {
   stick: number;
   elevator: number;
   throttle: number;
+  reverse: number;
+  /** Propeller blade position: 0 forward pitch .. 1 full reverse pitch. */
+  reverser: number;
   n: number;
   thrust: number;
   engineMode: EngineMode;
@@ -57,6 +60,8 @@ export function viewFromState(s: AircraftState): AircraftView {
     stick: s.stick,
     elevator: s.elevator,
     throttle: s.throttle,
+    reverse: s.reverse,
+    reverser: s.reverser,
     n: s.engine.n,
     thrust: s.thrust,
     engineMode: s.engine.mode,
@@ -98,6 +103,7 @@ export function lerpView(a: AircraftView, b: AircraftView, t: number): AircraftV
     alpha: lerp(a.alpha, b.alpha, t),
     elevator: lerp(a.elevator, b.elevator, t),
     n: lerp(a.n, b.n, t),
+    reverser: lerp(a.reverser, b.reverser, t),
     flapsPos: lerp(a.flapsPos, b.flapsPos, t),
     gearPos: lerp(a.gearPos, b.gearPos, t),
     spoilers: lerp(a.spoilers, b.spoilers, t),

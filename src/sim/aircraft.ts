@@ -17,6 +17,8 @@ export interface PilotCommands {
   stick: number;
   /** Lever position 0 (idle) .. 1 (full). */
   throttle: number;
+  /** Lever travel past idle into reverse, 0..1. Only works with the main wheels on the ground. */
+  reverse: number;
   brakes: number;
   flapsSelect: number;
   gearDown: boolean;
@@ -52,6 +54,10 @@ export interface AircraftState {
   trim: number;
   elevator: number;
   throttle: number;
+  /** Reverse lever position in effect, 0..1. */
+  reverse: number;
+  /** Propeller blade position: 0 forward pitch .. 1 full reverse pitch. */
+  reverser: number;
   brakes: number;
   flapsSelect: number;
   flapsPos: number;
@@ -113,6 +119,8 @@ export function createAircraft(init: AircraftInit): AircraftState {
     trim: init.trim ?? 0,
     elevator: init.trim ?? 0,
     throttle,
+    reverse: 0,
+    reverser: 0,
     brakes: 0,
     flapsSelect: flaps,
     flapsPos: flaps,
@@ -145,6 +153,7 @@ export function settleOnGround(s: AircraftState): void {
   const cmd: PilotCommands = {
     stick: 0,
     throttle: s.throttle,
+    reverse: 0,
     brakes: 1,
     flapsSelect: s.flapsSelect,
     gearDown: true,
@@ -259,7 +268,11 @@ export function stepAircraft(
   }
 
   // ---- Systems -----------------------------------------------------------
-  s.throttle = clamp(cmd.throttle, 0, 1);
+  // Reverse is locked out unless the main wheels carry weight: in the air the
+  // lever stops at idle.
+  s.reverse = s.legs[0].contact ? clamp(cmd.reverse, 0, 1) : 0;
+  s.throttle = s.reverse > 0 ? 0 : clamp(cmd.throttle, 0, 1);
+  s.reverser = approach(s.reverser, s.reverse > 0 ? 1 : 0, 1 / P.engine.reverse.transitionTime, dt);
   s.brakes = approach(s.brakes, clamp(cmd.brakes, 0, 1), P.controls.brakeRate, dt);
 
   const maxStage = P.aero.flaps.length - 1;
@@ -282,7 +295,7 @@ export function stepAircraft(
   if (prevGear < 1 && s.gearPos >= 1) events.push({ type: 'gear', what: 'lockedDown' });
   if (prevGear > 0 && s.gearPos <= 0) events.push({ type: 'gear', what: 'lockedUp' });
 
-  stepEngine(s.engine, s.throttle, s.airspeed, cmd, dt, events);
+  stepEngine(s.engine, s.throttle, s.reverse, s.airspeed, cmd, dt, events);
 
   s.stick = clamp(cmd.stick, -1, 1);
   if (!weightOnWheels && Math.abs(s.stick) > 0.02) {
@@ -327,7 +340,7 @@ export function stepAircraft(
   let fy = -drag * sg + lift * cg;
   let m = q * S * P.airframe.meanChord * aero.cm;
 
-  const thrust = engineThrust(s.engine, V, s.y);
+  const thrust = engineThrust(s.engine, V, s.y, s.reverser);
   fx += thrust * c;
   fy += thrust * sn;
   m += thrust * P.pitch.thrustArm;

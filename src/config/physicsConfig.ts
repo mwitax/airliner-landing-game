@@ -171,6 +171,18 @@ export const physicsConfig = {
     windmillPerMs: 0.0025,
     windmillMax: 0.3,
     windmillTime: 3,
+    /**
+     * Propeller reverse, used on the ground only. The lever goes past idle into
+     * reverse, the blades swing through flat pitch and the engines spool up.
+     */
+    reverse: {
+      /** Gas generator speed at full reverse, fraction of max. */
+      maxN: 0.85,
+      /** Reverse thrust at full reverse and sea level, fraction of max static thrust. */
+      maxThrustFraction: 0.4,
+      /** Seconds for the blades to swing between forward and reverse pitch. */
+      transitionTime: 1.2,
+    },
   },
 
   gear: {
@@ -275,6 +287,8 @@ export const physicsConfig = {
     fineFactor: 0.35,
     /** Throttle lever travel per second while a key is held. */
     throttleRate: 0.55,
+    /** Lever travel per second through the reverse range. */
+    reverseRate: 1.2,
     brakeRate: 3,
   },
 

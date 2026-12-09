@@ -21,6 +21,7 @@ function hold(s: AircraftState): PilotCommands {
   return {
     stick: 0,
     throttle: s.throttle,
+    reverse: 0,
     brakes: 0,
     flapsSelect: s.flapsSelect,
     gearDown: s.gearDown,
@@ -135,6 +136,64 @@ describe('flight model', () => {
     const s = createAircraft({ x: 18400, y: 2.0, vx: 60, vy: -0.5, pitch: 3 * DEG, flapStage: 2, gearDown: false });
     run(s, 4, (st) => ({ ...hold(st), throttle: 0 }));
     expect(s.crashed).toBe('GEAR-UP LANDING');
+  });
+});
+
+describe('reverse thrust', () => {
+  /** Fly the autopilot down to main-gear touchdown on the destination runway. */
+  function touchdown(): AircraftState {
+    const rwy = destinationRunway();
+    const dist = 1500;
+    const s = createTrimmedAircraft({
+      x: rwy.threshold + gameConfig.world.aimingPointM - dist,
+      y: dist * Math.tan(3 * DEG),
+      airspeed: vref(2) + 5 * KT,
+      gamma: -3 * DEG,
+      flapStage: 2,
+      gearDown: true,
+    });
+    const ap = new Autopilot(rwy);
+    for (let i = 0; i < 60 / dt && !s.legs[0].contact; i++) stepAircraft(s, ap.update(s, dt), null, dt, []);
+    expect(s.legs[0].contact).toBe(true);
+    return s;
+  }
+
+  /** Roll to a stop with full brakes, and optionally full reverse, from 2 s after touchdown. */
+  function rollout(start: AircraftState, reverse: boolean) {
+    const s = structuredClone(start);
+    const t0 = s.t;
+    let minThrust = 0;
+    while (Math.abs(s.vx) > 1.5 && s.t - t0 < 90) {
+      const on = s.t - t0 > 2;
+      stepAircraft(s, { ...hold(s), throttle: 0, brakes: on ? 1 : 0, reverse: on && reverse ? 1 : 0 }, null, dt, []);
+      minThrust = Math.min(minThrust, s.thrust);
+    }
+    return { distance: s.x - start.x, seconds: s.t - t0, minThrust, crashed: s.crashed };
+  }
+
+  it('is locked out in the air', () => {
+    const s = createTrimmedAircraft({ x: 0, y: 300, airspeed: 130 * KT, gamma: -3 * DEG, flapStage: 2, gearDown: true });
+    run(s, 5, (st) => ({ ...hold(st), throttle: 0, reverse: 1 }));
+    expect(s.reverse).toBe(0);
+    expect(s.reverser).toBe(0);
+    expect(s.thrust).toBeGreaterThan(0);
+  });
+
+  it('pulls the aircraft up shorter than brakes alone', () => {
+    const td = touchdown();
+    const brakes = rollout(td, false);
+    const both = rollout(td, true);
+    console.log(
+      `rollout: brakes ${brakes.seconds.toFixed(1)} s / ${brakes.distance.toFixed(0)} m, ` +
+        `with reverse ${both.seconds.toFixed(1)} s / ${both.distance.toFixed(0)} m, peak reverse ${(-both.minThrust / 1000).toFixed(1)} kN`,
+    );
+    expect(brakes.crashed).toBeNull();
+    expect(both.crashed).toBeNull();
+    expect(brakes.minThrust).toBeGreaterThanOrEqual(0);
+    expect(-both.minThrust).toBeGreaterThan(0.3 * physicsConfig.engine.maxStaticThrust);
+    expect(-both.minThrust).toBeLessThan(0.45 * physicsConfig.engine.maxStaticThrust);
+    expect(both.distance).toBeLessThan(0.9 * brakes.distance);
+    expect(both.seconds).toBeLessThan(0.9 * brakes.seconds);
   });
 });
 

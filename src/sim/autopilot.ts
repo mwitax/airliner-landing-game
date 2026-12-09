@@ -26,6 +26,7 @@ export class Autopilot {
     const cmd: PilotCommands = {
       stick: 0,
       throttle: s.throttle,
+      reverse: 0,
       brakes: 0,
       flapsSelect,
       gearDown,
@@ -37,10 +38,13 @@ export class Autopilot {
       this.touchdownTime ??= s.t;
       const since = s.t - this.touchdownTime;
       // Hold the nose off briefly, then lower it gently and brake once it is down.
+      // Full reverse once the nose is down, back to idle reverse by 60 kt.
       const targetPitch = since < 1.5 ? Math.max(0, s.pitch - 0.02) : 0;
       cmd.stick = clamp(2.0 * (targetPitch - s.pitch) - 1.2 * s.pitchRate, -0.6, 0.6);
       cmd.throttle = 0;
-      cmd.brakes = s.legs[1].contact && since > 2 ? 0.8 : 0;
+      const noseDown = s.legs[1].contact && since > 2;
+      cmd.brakes = noseDown ? 0.8 : 0;
+      cmd.reverse = noseDown && s.vx > 2 ? (s.vx > 60 * KT ? 1 : 0.05) : 0;
       return cmd;
     }
 

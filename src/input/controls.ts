@@ -5,6 +5,9 @@ import type { Keyboard } from './keyboard';
 
 const C = physicsConfig.controls;
 
+/** The parts of the keyboard the controls read. */
+export type KeyState = Pick<Keyboard, 'isDown' | 'shift'>;
+
 export const KEYS = {
   pitchUp: ['ArrowUp', 'KeyW'],
   pitchDown: ['ArrowDown', 'KeyS'],
@@ -16,19 +19,28 @@ export const KEYS = {
 /**
  * Turns held keys into smooth cockpit controls: the stick eases toward a held
  * direction and springs back, the throttle lever slides while a key is held.
+ *
+ * The lever has an idle gate. Pulling it back stops at idle; with the main
+ * wheels on the ground, a fresh pull goes on into reverse.
  */
 export class Controls {
   stick = 0;
   throttle = 0;
+  /** Lever travel past idle into reverse, 0..1. */
+  reverse = 0;
   brakes = 0;
   flapsSelect = 0;
   gearDown = true;
   private ignition = false;
   private cutoff = false;
+  /** The lever is held against the idle gate; reverse needs the key released and pressed again. */
+  private gated = false;
 
   syncFrom(s: AircraftState): void {
     this.stick = 0;
     this.throttle = s.throttle;
+    this.reverse = 0;
+    this.gated = false;
     this.brakes = 0;
     this.flapsSelect = s.flapsSelect;
     this.gearDown = s.gearDown;
@@ -36,8 +48,8 @@ export class Controls {
     this.cutoff = false;
   }
 
-  /** Continuous controls, called every physics step. */
-  update(dt: number, kb: Keyboard): void {
+  /** Continuous controls, called every physics step. `onGround` is weight on the main wheels. */
+  update(dt: number, kb: KeyState, onGround: boolean): void {
     const up = kb.isDown(...KEYS.pitchUp);
     const down = kb.isDown(...KEYS.pitchDown);
     const authority = kb.shift ? C.fineFactor : 1;
@@ -45,9 +57,24 @@ export class Controls {
     const towardCentre = Math.abs(target) < Math.abs(this.stick) || target * this.stick < 0;
     this.stick = approach(this.stick, target, towardCentre ? C.stickReturnRate : C.stickRiseRate, dt);
 
-    if (kb.isDown(...KEYS.throttleUp)) this.throttle += C.throttleRate * dt;
-    if (kb.isDown(...KEYS.throttleDown)) this.throttle -= C.throttleRate * dt;
-    this.throttle = clamp(this.throttle, 0, 1);
+    const more = kb.isDown(...KEYS.throttleUp);
+    const less = kb.isDown(...KEYS.throttleDown);
+    // Off the ground the reverse lockout holds the lever at idle.
+    if (!onGround) this.reverse = 0;
+    if (!less) this.gated = false;
+    else if (!onGround) this.gated = true;
+
+    if (more && !less) {
+      if (this.reverse > 0) this.reverse = Math.max(0, this.reverse - C.reverseRate * dt);
+      else this.throttle = Math.min(1, this.throttle + C.throttleRate * dt);
+    } else if (less && !more) {
+      if (this.throttle > 0) {
+        this.throttle = Math.max(0, this.throttle - C.throttleRate * dt);
+        if (this.throttle === 0) this.gated = true;
+      } else if (onGround && !this.gated) {
+        this.reverse = Math.min(1, this.reverse + C.reverseRate * dt);
+      }
+    }
 
     this.brakes = kb.isDown(...KEYS.brakes) ? 1 : 0;
   }
@@ -71,6 +98,7 @@ export class Controls {
         return true;
       case 'KeyX':
         this.throttle = 0;
+        this.reverse = 0;
         return true;
       default:
         return false;
@@ -81,6 +109,7 @@ export class Controls {
     const cmd: PilotCommands = {
       stick: this.stick,
       throttle: this.throttle,
+      reverse: this.reverse,
       brakes: this.brakes,
       flapsSelect: this.flapsSelect,
       gearDown: this.gearDown,

@@ -3,8 +3,10 @@ import { clamp } from '../core/math';
 export interface AudioParams {
   /** Engine gas generator speed, 0..1. */
   n: number;
-  /** Thrust as a fraction of maximum static thrust. */
+  /** Thrust as a fraction of maximum static thrust, negative in reverse. */
   thrustFrac: number;
+  /** Propeller blade position: 0 forward pitch .. 1 full reverse pitch. */
+  reverse: number;
   airspeed: number;
   groundSpeed: number;
   onGround: boolean;
@@ -195,7 +197,8 @@ export class AudioEngine {
     if (!this.ctx) return;
     const vol = clamp(p.volume, 0, 1);
     const n = clamp(p.n, 0, 1);
-    const thr = clamp(p.thrustFrac, 0, 1);
+    const thr = clamp(Math.abs(p.thrustFrac), 0, 1);
+    const rev = clamp(p.reverse, 0, 1);
 
     for (const [i, e] of this.engines.entries()) {
       const detune = i === 0 ? 1 : 1.006;
@@ -205,8 +208,9 @@ export class AudioEngine {
       this.set(e.whine.frequency, (500 + 4300 * n) * detune, 0.2);
       this.set(e.whineGain.gain, vol * (n > 0.03 ? 0.006 + 0.016 * n : 0), 0.2);
     }
-    this.set(this.roarFilter.frequency, 160 + 750 * thr, 0.15);
-    this.set(this.roar.gain.gain, vol * (0.06 * n + 0.42 * thr * n), 0.15);
+    // Reversed blades churn the air: a louder, brighter roar for the same power.
+    this.set(this.roarFilter.frequency, 160 + 750 * thr + 400 * rev, 0.15);
+    this.set(this.roar.gain.gain, vol * (0.06 * n + 0.42 * thr * n + 0.3 * rev * n), 0.15);
 
     const v = Math.max(0, p.airspeed);
     this.set(this.windFilter.frequency, 300 + v * 7, 0.2);

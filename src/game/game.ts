@@ -75,6 +75,8 @@ export class Game {
   private callout: { text: string; at: number } | null = null;
   private tdFlash: { grade: string; detail: string; at: number } | null = null;
   private hint: { text: string; at: number } | null = null;
+  /** Reverse thrust has been used or explained this session. */
+  private reverseTaught = false;
   private showHelp = false;
   private showDebug = false;
   private snapCamera = true;
@@ -204,6 +206,7 @@ export class Game {
     return {
       stick: 0,
       throttle: 0,
+      reverse: 0,
       brakes: 1,
       flapsSelect: this.sim.flapsSelect,
       gearDown: true,
@@ -220,7 +223,7 @@ export class Game {
     if (this.mode === 'results' || this.landing.phase === 'done') cmd = this.neutralCommands();
     else if (this.autopilot) cmd = this.autopilot.update(this.sim, dt);
     else {
-      this.controls.update(dt, this.kb);
+      this.controls.update(dt, this.kb, this.sim.legs[0].contact);
       cmd = this.controls.commands();
     }
 
@@ -525,10 +528,19 @@ export class Game {
   }
 
   private updateHints(v: AircraftView): void {
-    if (this.mode !== 'flying' || !this.hint) return;
+    if (this.mode !== 'flying') return;
+    // On the first landing of the session, point out reverse thrust once the mains are down.
+    if (v.reverse > 0) this.reverseTaught = true;
+    if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
+      this.reverseTaught = true;
+      this.hint = { text: 'Reverse thrust: pull to idle, then press ← again', at: this.clock };
+    }
+    if (!this.hint) return;
     const age = this.clock - this.hint.at;
     const dest = destinationRunway();
-    if (this.scenario === 'flight') {
+    if (this.hint.text.startsWith('Reverse')) {
+      if (age > 7 || v.reverse > 0) this.hint = null;
+    } else if (this.scenario === 'flight') {
       if (v.engineMode === 'running' && this.hint.text.startsWith('Press I')) {
         this.hint = { text: 'Full throttle (→), rotate at 105 kt (↑), then gear up (G)', at: this.clock };
       } else if (v.radioAlt > 60 && this.hint.text.startsWith('Full throttle')) {
@@ -552,6 +564,7 @@ export class Game {
     this.audio.update({
       n: v.n,
       thrustFrac: v.thrust / physicsConfig.engine.maxStaticThrust,
+      reverse: v.reverser,
       airspeed: v.airspeed,
       groundSpeed: v.vx,
       onGround: !flying,
@@ -640,7 +653,7 @@ export class Game {
       `fps ${this.fps.toFixed(0)}  mode ${this.mode}  t ${s.t.toFixed(1)}`,
       `alpha ${(v.alpha * RAD).toFixed(2)}°  gamma ${(v.gamma * RAD).toFixed(2)}°  pitch ${(v.pitch * RAD).toFixed(2)}°`,
       `CL ${s.cl.toFixed(3)}  stall ${s.stall.toFixed(2)}  buffet ${s.buffet.toFixed(2)}  GE ${s.groundEffect.toFixed(2)}`,
-      `thrust ${(s.thrust / 1000).toFixed(1)} kN  N ${(s.engine.n * 100).toFixed(1)}%  g ${s.gLoad.toFixed(2)}`,
+      `thrust ${(s.thrust / 1000).toFixed(1)} kN  N ${(s.engine.n * 100).toFixed(1)}%  rev ${s.reverse.toFixed(2)}/${s.reverser.toFixed(2)}  g ${s.gLoad.toFixed(2)}`,
       `wind ${(-v.windX / KT).toFixed(1)} kt head  ${v.windY.toFixed(2)} m/s vert`,
       `elev ${v.elevator.toFixed(2)}  stick ${v.stick.toFixed(2)}  trim ${s.trim.toFixed(2)}`,
       `legs ${s.legs.map((l) => `${l.compression.toFixed(2)}m/${(l.load / 1000).toFixed(0)}kN`).join('  ')}`,
