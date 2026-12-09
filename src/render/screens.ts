@@ -72,10 +72,45 @@ function controlsTable(ctx: Ctx, x: number, y: number, rowH = 26): void {
 }
 
 export interface MenuState {
-  selected: 'approach' | 'flight';
+  selected: MenuChoice;
   best: { score: number; grade: string } | null;
   audioReady: boolean;
   time: number;
+}
+
+export type MenuChoice = 'approach' | 'flight';
+
+interface MenuCard {
+  id: MenuChoice;
+  key: string;
+  title: string;
+  detail: string;
+  /** Card rectangle; `cy` is its vertical centre line. */
+  x: number;
+  cy: number;
+  w: number;
+  h: number;
+}
+
+function menuLayout(W: number, H: number) {
+  const x = Math.max(40, W * 0.06);
+  const titleY = H * 0.17;
+  const subtitleY = titleY + Math.min(60, W * 0.05);
+  const firstCardY = subtitleY + 56;
+  const options: Pick<MenuCard, 'id' | 'key' | 'title' | 'detail'>[] = [
+    { id: 'approach', key: '1', title: gameConfig.scenarios.approach.label, detail: gameConfig.scenarios.approach.detail },
+    { id: 'flight', key: '2', title: gameConfig.scenarios.flight.label, detail: gameConfig.scenarios.flight.detail },
+  ];
+  const cards: MenuCard[] = options.map((o, i) => ({ ...o, x, cy: firstCardY + i * 80, w: 440, h: 64 }));
+  return { x, titleY, subtitleY, cards, promptY: firstCardY + cards.length * 80 };
+}
+
+/** The menu card under a point in canvas CSS pixels, if any. */
+export function menuCardAt(W: number, H: number, px: number, py: number): MenuChoice | null {
+  for (const c of menuLayout(W, H).cards) {
+    if (px >= c.x && px <= c.x + c.w && py >= c.cy - 30 && py <= c.cy - 30 + c.h) return c.id;
+  }
+  return null;
 }
 
 export function drawMenu(ctx: Ctx, W: number, H: number, s: MenuState): void {
@@ -86,21 +121,16 @@ export function drawMenu(ctx: Ctx, W: number, H: number, s: MenuState): void {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  const x = Math.max(40, W * 0.06);
-  let y = H * 0.17;
-  text(ctx, gameConfig.title, x, y, Math.min(96, W * 0.08), UI.white, 'left', 800);
-  y += Math.min(60, W * 0.05);
-  text(ctx, gameConfig.subtitle.toUpperCase(), x + 4, y, 14, UI.cyan, 'left', 700);
-  y += 56;
+  const layout = menuLayout(W, H);
+  const x = layout.x;
+  text(ctx, gameConfig.title, x, layout.titleY, Math.min(96, W * 0.08), UI.white, 'left', 800);
+  text(ctx, gameConfig.subtitle.toUpperCase(), x + 4, layout.subtitleY, 14, UI.cyan, 'left', 700);
 
-  const opts: { id: 'approach' | 'flight'; key: string; title: string; detail: string }[] = [
-    { id: 'approach', key: '1', title: gameConfig.scenarios.approach.label, detail: gameConfig.scenarios.approach.detail },
-    { id: 'flight', key: '2', title: gameConfig.scenarios.flight.label, detail: gameConfig.scenarios.flight.detail },
-  ];
-  for (const o of opts) {
+  for (const o of layout.cards) {
     const sel = s.selected === o.id;
+    const y = o.cy;
     ctx.beginPath();
-    ctx.roundRect(x, y - 30, 440, 64, 12);
+    ctx.roundRect(o.x, y - 30, o.w, o.h, 12);
     ctx.fillStyle = sel ? 'rgba(94,225,255,0.14)' : 'rgba(255,255,255,0.04)';
     ctx.fill();
     ctx.strokeStyle = sel ? UI.cyan : UI.line;
@@ -108,8 +138,8 @@ export function drawMenu(ctx: Ctx, W: number, H: number, s: MenuState): void {
     keyCap(ctx, o.key, x + 16, y);
     text(ctx, o.title, x + 54, y - 9, 20, sel ? UI.white : UI.text, 'left', 700);
     text(ctx, o.detail, x + 54, y + 14, 13, UI.dim, 'left', 500);
-    y += 80;
   }
+  const y = layout.promptY;
   const pulse = 0.6 + 0.4 * Math.sin(s.time * 3);
   ctx.globalAlpha = pulse;
   text(ctx, s.audioReady ? 'Press Enter to fly' : 'Press Enter or click to fly (turns on sound)', x, y + 4, 16, UI.white, 'left', 700);

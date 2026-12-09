@@ -27,10 +27,11 @@ window.addEventListener('resize', resize);
 const game = new Game(renderer, keyboard, dev);
 if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
 
-canvas.addEventListener('pointerdown', () => {
+canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
-  game.click();
+  game.click(e.offsetX, e.offsetY);
 });
+canvas.addEventListener('pointermove', (e) => game.pointerMove(e.offsetX, e.offsetY));
 canvas.addEventListener(
   'wheel',
   (e) => {

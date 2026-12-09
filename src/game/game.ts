@@ -22,6 +22,7 @@ import {
   drawHint,
   drawMenu,
   drawPause,
+  menuCardAt,
   drawReplayBar,
   drawResults,
   drawTouchdownFlash,
@@ -371,9 +372,18 @@ export class Game {
     this.renderer.cam.userZoom = clamp(this.renderer.cam.userZoom * factor, c.minUserZoom, c.maxUserZoom);
   }
 
-  click(): void {
+  /** A click at canvas CSS pixel (px, py). On the menu it starts the card under it, else the highlighted one. */
+  click(px: number, py: number): void {
     if (!this.audio.ready) this.audio.init();
-    if (this.mode === 'menu') this.startFlight(this.menuChoice);
+    if (this.mode !== 'menu') return;
+    this.startFlight(menuCardAt(this.renderer.width, this.renderer.height, px, py) ?? this.menuChoice);
+  }
+
+  /** The menu highlight follows the pointer, so it always shows what a click will start. */
+  pointerMove(px: number, py: number): void {
+    if (this.mode !== 'menu') return;
+    const card = menuCardAt(this.renderer.width, this.renderer.height, px, py);
+    if (card) this.menuChoice = card;
   }
 
   private menuKey(code: string): void {
