@@ -23,13 +23,14 @@ const ALTITUDE_CALLOUTS: [number, string, string][] = [
 /** Radio-altitude callouts and GPWS voice warnings, like an airliner's. */
 export class CalloutSystem {
   private armed = new Set<number>();
-  private lastFt = Infinity;
+  /** Radio altitude on the previous update; null until the first one, which never counts as a crossing. */
+  private lastFt: number | null = null;
   private retardAt = -Infinity;
   private warnAt = new Map<string, number>();
 
   reset(): void {
     this.armed = new Set(ALTITUDE_CALLOUTS.map((c) => c[0]));
-    this.lastFt = Infinity;
+    this.lastFt = null;
     this.retardAt = -Infinity;
     this.warnAt.clear();
   }
@@ -43,9 +44,11 @@ export class CalloutSystem {
     if (v.crashed) return out;
     const ft = v.radioAlt / FT;
     const onGround = v.legContact.some(Boolean);
+    // A replay can start part-way down: its first frame is not a crossing.
+    const lastFt = this.lastFt ?? ft;
 
     for (const [h, text, speech] of ALTITUDE_CALLOUTS) {
-      if (this.armed.has(h) && this.lastFt > h && ft <= h && v.vy < 0 && !onGround) {
+      if (this.armed.has(h) && lastFt > h && ft <= h && v.vy < 0 && !onGround) {
         this.armed.delete(h);
         out.push({ text, speech, urgent: h <= 50 });
       } else if (!this.armed.has(h) && ft > h * 1.3 + 15) {
