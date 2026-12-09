@@ -48,6 +48,37 @@ describe('flight recorder', () => {
     expect(Math.max(...ts)).toBeGreaterThan(196.9);
   });
 
+  it('keeps a creeping 7-minute rollout to the end, thinned after 30 s', () => {
+    const r = new FlightRecorder();
+    record(r, 0, 20);
+    r.markTouchdown(20);
+    record(r, 20, 460, (t) => {
+      if (Math.abs(t - 451) < dt / 2) r.stopAfter(2, t);
+    });
+    const ts = r.frames.map((f) => f.view.t);
+    expect(Math.max(...ts)).toBeGreaterThan(452.9);
+    // At full rate this would be over 50,000 frames.
+    expect(r.frames.length).toBeLessThan(11000);
+    const gaps = ts.slice(1).map((t, i) => t - ts[i]);
+    expect(Math.max(...gaps)).toBeLessThan(0.11);
+  });
+
+  it('carries sound events from thinned steps onto the next kept frame', () => {
+    const r = new FlightRecorder();
+    r.markTouchdown(0);
+    let sent = 0;
+    let i = 0;
+    for (let t = 0; t < 40; t += dt, i++) {
+      const ev = i % 7 === 0 ? ['click'] : [];
+      sent += ev.length;
+      r.push({ ...base, t }, ev);
+    }
+    r.stopAfter(0, 40);
+    r.push({ ...base, t: 40 }, []);
+    expect(r.frames.reduce((n, f) => n + f.events.length, 0)).toBe(sent);
+    expect(r.frames.length).toBeLessThan(30 * 120 + 10 * 10 + 5);
+  });
+
   it('keeps a crash that happened without a wheel touchdown', () => {
     const r = new FlightRecorder();
     record(r, 0, 30);

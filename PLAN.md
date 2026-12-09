@@ -30,6 +30,9 @@ the task numbers below, e.g. `(2.1-2.3)`.
   - Reverse thrust: added. On the ground only, behind an idle gate (pull to idle, then press ← again).
     From a 115 kt touchdown, full brakes stop in 16 s / 530 m, full brakes and reverse in 13 s /
     450 m. Strength is `engine.reverse.maxThrustFraction`. Fly it and judge the feel and sound.
+  - Idle creep: at flight idle the propellers out-push rolling friction, so on the runway the
+    aircraft settles at about 10 kt and the landing only ends once the player brakes or reverses.
+    Decide whether that is right or whether idle on the ground should stop the aircraft.
 
 ## Step 2: Failures and checklists
 

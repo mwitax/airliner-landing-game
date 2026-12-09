@@ -12,7 +12,8 @@ export interface ReplayFrame {
 /**
  * Keeps a rolling window of the approach and, once the wheels touch, keeps
  * everything through the rollout. Recording ends a few seconds after the
- * landing or crash is over.
+ * landing or crash is over. A long, slow rollout is kept at a lower frame
+ * rate; the player interpolates between frames.
  */
 export class FlightRecorder {
   frames: ReplayFrame[] = [];
@@ -20,20 +21,32 @@ export class FlightRecorder {
   /** Sim time at which recording ends, once the landing or crash is over. */
   private stopAt: number | null = null;
   private stopped = false;
+  private lastKeptT = -Infinity;
+  /** Sound events from skipped steps, carried onto the next kept frame. */
+  private pendingEvents: string[] = [];
 
   push(view: AircraftView, events: string[]): void {
     if (this.stopped) return;
-    this.frames.push({ view, events });
-    if (this.stopAt !== null) {
-      if (view.t >= this.stopAt) this.stopped = true;
-    } else if (this.touchdownT === null) {
+    const sinceTouchdown = this.touchdownT === null ? null : view.t - this.touchdownT;
+    const ending =
+      (this.stopAt !== null && view.t >= this.stopAt) ||
+      (sinceTouchdown !== null && sinceTouchdown > R.maxPostTouchdownSeconds);
+    const thinned = sinceTouchdown !== null && sinceTouchdown > R.fullRateSeconds;
+    if (thinned && !ending && view.t - this.lastKeptT < 1 / R.thinnedHz - 1e-9) {
+      this.pendingEvents.push(...events);
+      return;
+    }
+    this.frames.push({ view, events: this.pendingEvents.length ? [...this.pendingEvents, ...events] : events });
+    this.pendingEvents = [];
+    this.lastKeptT = view.t;
+    if (ending) {
+      this.stopped = true;
+    } else if (this.touchdownT === null && this.stopAt === null) {
       const cutoff = view.t - R.preTouchdownSeconds;
       if (this.frames.length > 240 && this.frames[0].view.t < cutoff - 1) {
         const i = this.frames.findIndex((f) => f.view.t >= cutoff);
         this.frames.splice(0, Math.max(0, i));
       }
-    } else if (view.t - this.touchdownT > R.maxPostTouchdownSeconds) {
-      this.stopped = true;
     }
   }
 
@@ -56,6 +69,8 @@ export class FlightRecorder {
     this.touchdownT = null;
     this.stopAt = null;
     this.stopped = false;
+    this.lastKeptT = -Infinity;
+    this.pendingEvents = [];
   }
 
   get hasData(): boolean {
