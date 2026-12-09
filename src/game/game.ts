@@ -236,6 +236,7 @@ export class Game {
       if (tag) tags.push(tag);
     }
     this.landing.update(this.sim);
+    if (this.landing.phase === 'airborne' && this.recorder.touchdownT !== null) this.recorder.clearTouchdown();
 
     this.prevView = this.currView;
     this.currView = viewFromState(this.sim);

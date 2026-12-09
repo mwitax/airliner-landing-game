@@ -92,7 +92,8 @@ export const gameConfig = {
 
   replay: {
     preTouchdownSeconds: 15,
-    postTouchdownSeconds: 30,
+    /** Recording ends a few seconds after the landing is over; this caps it if the aircraft never stops. */
+    maxPostTouchdownSeconds: 120,
     ghostSampleHz: 10,
     storageKey: 'flare.bestLanding.v1',
   },

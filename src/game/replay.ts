@@ -11,23 +11,28 @@ export interface ReplayFrame {
 
 /**
  * Keeps a rolling window of the approach and, once the wheels touch, keeps
- * everything through the rollout.
+ * everything through the rollout. Recording ends a few seconds after the
+ * landing or crash is over.
  */
 export class FlightRecorder {
   frames: ReplayFrame[] = [];
   touchdownT: number | null = null;
+  /** Sim time at which recording ends, once the landing or crash is over. */
+  private stopAt: number | null = null;
   private stopped = false;
 
   push(view: AircraftView, events: string[]): void {
     if (this.stopped) return;
     this.frames.push({ view, events });
-    if (this.touchdownT === null) {
+    if (this.stopAt !== null) {
+      if (view.t >= this.stopAt) this.stopped = true;
+    } else if (this.touchdownT === null) {
       const cutoff = view.t - R.preTouchdownSeconds;
       if (this.frames.length > 240 && this.frames[0].view.t < cutoff - 1) {
         const i = this.frames.findIndex((f) => f.view.t >= cutoff);
         this.frames.splice(0, Math.max(0, i));
       }
-    } else if (view.t - this.touchdownT > R.postTouchdownSeconds) {
+    } else if (view.t - this.touchdownT > R.maxPostTouchdownSeconds) {
       this.stopped = true;
     }
   }
@@ -36,14 +41,20 @@ export class FlightRecorder {
     this.touchdownT ??= t;
   }
 
-  /** Keep recording a few seconds past the end of the landing, then stop. */
+  /** After a touch-and-go, go back to keeping a rolling window until the next touchdown. */
+  clearTouchdown(): void {
+    this.touchdownT = null;
+  }
+
+  /** Keep recording a few seconds past the end of the landing or crash, then stop. */
   stopAfter(seconds: number, now: number): void {
-    if (this.touchdownT !== null) this.touchdownT = Math.min(this.touchdownT, now - R.postTouchdownSeconds + seconds);
+    this.stopAt = Math.min(this.stopAt ?? Infinity, now + seconds);
   }
 
   reset(): void {
     this.frames = [];
     this.touchdownT = null;
+    this.stopAt = null;
     this.stopped = false;
   }
 

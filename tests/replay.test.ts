@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { physicsConfig } from '../src/config/physicsConfig';
+import { FlightRecorder } from '../src/game/replay';
+import { createAircraft } from '../src/sim/aircraft';
+import { viewFromState } from '../src/sim/view';
+
+const dt = 1 / physicsConfig.sim.hz;
+const base = viewFromState(createAircraft({ x: 0, y: 100 }));
+
+/** Feed the recorder one frame per physics step over [from, to). */
+function record(r: FlightRecorder, from: number, to: number, onStep?: (t: number) => void) {
+  for (let t = from; t < to; t += dt) {
+    r.push({ ...base, t }, []);
+    onStep?.(t);
+  }
+}
+
+describe('flight recorder', () => {
+  it('keeps a long rollout until the landing is over', () => {
+    const r = new FlightRecorder();
+    record(r, 0, 20);
+    r.markTouchdown(20);
+    // Slow stop: the landing only finishes 43 s after touchdown.
+    record(r, 20, 70, (t) => {
+      if (Math.abs(t - 63) < dt / 2) r.stopAfter(2, t);
+    });
+    const last = r.frames[r.frames.length - 1].view.t;
+    expect(last).toBeGreaterThan(64.9);
+    expect(last).toBeLessThan(65.1);
+    expect(r.frames[0].view.t).toBeLessThan(20 - 14.9);
+  });
+
+  it('drops a touch-and-go and keeps the landing that follows', () => {
+    const r = new FlightRecorder();
+    record(r, 0, 20);
+    r.markTouchdown(20);
+    record(r, 20, 25);
+    r.clearTouchdown();
+    // Go around for 150 s, longer than the post-touchdown cap, then land and stop.
+    record(r, 25, 175);
+    r.markTouchdown(175);
+    record(r, 175, 200, (t) => {
+      if (Math.abs(t - 195) < dt / 2) r.stopAfter(2, t);
+    });
+    const ts = r.frames.map((f) => f.view.t);
+    expect(Math.min(...ts)).toBeLessThan(175 - 14.9);
+    expect(Math.min(...ts)).toBeGreaterThan(175 - 16.1);
+    expect(Math.max(...ts)).toBeGreaterThan(196.9);
+  });
+
+  it('keeps a crash that happened without a wheel touchdown', () => {
+    const r = new FlightRecorder();
+    record(r, 0, 30);
+    // Gear-up landing: no wheel ever touches, the airframe hits at t = 30.
+    r.stopAfter(4, 30);
+    record(r, 30, 52);
+    const ts = r.frames.map((f) => f.view.t);
+    expect(Math.min(...ts)).toBeLessThan(30 - 14.9);
+    expect(Math.max(...ts)).toBeLessThan(34.1);
+  });
+});
