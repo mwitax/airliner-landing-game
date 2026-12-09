@@ -50,6 +50,24 @@ describe('throttle lever', () => {
     expect(c.reverse).toBe(0);
   });
 
+  it('keeps the gate closed when X cuts to idle while the key is held', () => {
+    const c = new Controls();
+    const { kb, held } = fakeKeys();
+    c.throttle = 0.5;
+    held.add('ArrowLeft');
+    hold(c, kb, 0.2, true);
+    expect(c.throttle).toBeGreaterThan(0);
+    c.press('KeyX', false);
+    hold(c, kb, 1, true);
+    expect(c.reverse).toBe(0);
+
+    held.delete('ArrowLeft');
+    hold(c, kb, 0.1, true);
+    held.add('ArrowLeft');
+    hold(c, kb, 1, true);
+    expect(c.reverse).toBe(1);
+  });
+
   it('returns to idle from reverse with X or on lift-off', () => {
     const c = new Controls();
     const { kb, held } = fakeKeys();
@@ -59,6 +77,9 @@ describe('throttle lever', () => {
     c.press('KeyX', false);
     expect(c.reverse).toBe(0);
 
+    held.clear();
+    hold(c, kb, 0.1, true);
+    held.add('ArrowLeft');
     hold(c, kb, 0.5, true);
     expect(c.reverse).toBeGreaterThan(0.4);
     held.clear();

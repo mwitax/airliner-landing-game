@@ -97,8 +97,10 @@ export class Controls {
         else this.ignition = true;
         return true;
       case 'KeyX':
+        // Same as pulling back to the gate: reverse needs a fresh press of the key.
         this.throttle = 0;
         this.reverse = 0;
+        this.gated = true;
         return true;
       default:
         return false;
