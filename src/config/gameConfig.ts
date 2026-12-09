@@ -92,15 +92,16 @@ export const gameConfig = {
 
   replay: {
     preTouchdownSeconds: 15,
-    /**
-     * Recording ends a few seconds after the landing is over; this caps it if the
-     * aircraft never stops. Idle thrust alone holds a 10 kt creep, so a rollout
-     * without brakes can take about 7 minutes to reach the runway end.
-     */
-    maxPostTouchdownSeconds: 600,
     /** Every step is kept this long after touchdown; after that frames are thinned to save memory. */
     fullRateSeconds: 30,
     thinnedHz: 10,
+    /**
+     * Frame budget for the thinned part of the rollout. Idle thrust alone holds a
+     * 10 kt creep, so a rollout can last many minutes. When the budget fills, every
+     * other thinned frame is dropped and the rate halves, so memory stays bounded
+     * (about 30 MB) however long it lasts, and the stop is always recorded.
+     */
+    maxThinnedFrames: 6000,
     ghostSampleHz: 10,
     storageKey: 'flare.bestLanding.v1',
   },

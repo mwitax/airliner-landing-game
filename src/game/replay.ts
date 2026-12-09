@@ -12,8 +12,8 @@ export interface ReplayFrame {
 /**
  * Keeps a rolling window of the approach and, once the wheels touch, keeps
  * everything through the rollout. Recording ends a few seconds after the
- * landing or crash is over. A long, slow rollout is kept at a lower frame
- * rate; the player interpolates between frames.
+ * landing or crash is over, however long that takes. A long, slow rollout is
+ * kept at a lower frame rate; the player interpolates between frames.
  */
 export class FlightRecorder {
   frames: ReplayFrame[] = [];
@@ -24,23 +24,26 @@ export class FlightRecorder {
   private lastKeptT = -Infinity;
   /** Sound events from skipped steps, carried onto the next kept frame. */
   private pendingEvents: string[] = [];
+  /** Index of the first thinned frame, and the spacing of thinned frames, seconds. */
+  private thinStart: number | null = null;
+  private thinInterval = 1 / R.thinnedHz;
 
   push(view: AircraftView, events: string[]): void {
     if (this.stopped) return;
-    const sinceTouchdown = this.touchdownT === null ? null : view.t - this.touchdownT;
-    const ending =
-      (this.stopAt !== null && view.t >= this.stopAt) ||
-      (sinceTouchdown !== null && sinceTouchdown > R.maxPostTouchdownSeconds);
-    const thinned = sinceTouchdown !== null && sinceTouchdown > R.fullRateSeconds;
-    if (thinned && !ending && view.t - this.lastKeptT < 1 / R.thinnedHz - 1e-9) {
+    const ending = this.stopAt !== null && view.t >= this.stopAt;
+    const thinned = this.touchdownT !== null && view.t - this.touchdownT > R.fullRateSeconds;
+    if (thinned && !ending && view.t - this.lastKeptT < this.thinInterval - 1e-9) {
       this.pendingEvents.push(...events);
       return;
     }
+    if (thinned) this.thinStart ??= this.frames.length;
     this.frames.push({ view, events: this.pendingEvents.length ? [...this.pendingEvents, ...events] : events });
     this.pendingEvents = [];
     this.lastKeptT = view.t;
     if (ending) {
       this.stopped = true;
+    } else if (this.thinStart !== null && this.frames.length - this.thinStart > R.maxThinnedFrames) {
+      this.halveThinned();
     } else if (this.touchdownT === null && this.stopAt === null) {
       const cutoff = view.t - R.preTouchdownSeconds;
       if (this.frames.length > 240 && this.frames[0].view.t < cutoff - 1) {
@@ -54,9 +57,29 @@ export class FlightRecorder {
     this.touchdownT ??= t;
   }
 
+  /** Over budget: drop every other thinned frame, keeping the newest, and thin at half the rate from now on. */
+  private halveThinned(): void {
+    const start = this.thinStart!;
+    const tail = this.frames.slice(start);
+    const kept: ReplayFrame[] = [];
+    let carry: string[] = [];
+    tail.forEach((f, i) => {
+      if (i % 2 === 0 && i !== tail.length - 1) {
+        carry.push(...f.events);
+        return;
+      }
+      kept.push(carry.length ? { view: f.view, events: [...carry, ...f.events] } : f);
+      carry = [];
+    });
+    this.frames = this.frames.slice(0, start).concat(kept);
+    this.thinInterval *= 2;
+  }
+
   /** After a touch-and-go, go back to keeping a rolling window until the next touchdown. */
   clearTouchdown(): void {
     this.touchdownT = null;
+    this.thinStart = null;
+    this.thinInterval = 1 / R.thinnedHz;
   }
 
   /** Keep recording a few seconds past the end of the landing or crash, then stop. */
@@ -71,6 +94,8 @@ export class FlightRecorder {
     this.stopped = false;
     this.lastKeptT = -Infinity;
     this.pendingEvents = [];
+    this.thinStart = null;
+    this.thinInterval = 1 / R.thinnedHz;
   }
 
   get hasData(): boolean {

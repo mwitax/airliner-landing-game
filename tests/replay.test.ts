@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { gameConfig } from '../src/config/gameConfig';
 import { physicsConfig } from '../src/config/physicsConfig';
 import { FlightRecorder } from '../src/game/replay';
 import { createAircraft } from '../src/sim/aircraft';
@@ -61,6 +62,39 @@ describe('flight recorder', () => {
     expect(r.frames.length).toBeLessThan(11000);
     const gaps = ts.slice(1).map((t, i) => t - ts[i]);
     expect(Math.max(...gaps)).toBeLessThan(0.11);
+  });
+
+  it('keeps the stop of a 610-second rollout', () => {
+    const r = new FlightRecorder();
+    record(r, 0, 20);
+    r.markTouchdown(20);
+    record(r, 20, 640, (t) => {
+      if (Math.abs(t - 630) < dt / 2) r.stopAfter(2, t);
+    });
+    const last = r.frames[r.frames.length - 1].view.t;
+    expect(last).toBeGreaterThan(631.9);
+    expect(last).toBeLessThan(632.2);
+    expect(r.frames[0].view.t).toBeLessThan(20 - 14.9);
+  });
+
+  it('stays within its memory budget over an hour of rolling and still records the stop', () => {
+    const r = new FlightRecorder();
+    r.markTouchdown(0);
+    let sent = 0;
+    let i = 0;
+    for (let t = 0; t < 3600; t += dt, i++) {
+      const ev = i % 1000 === 0 ? ['click'] : [];
+      sent += ev.length;
+      r.push({ ...base, t }, ev);
+    }
+    r.stopAfter(0, 3600);
+    r.push({ ...base, t: 3600 }, []);
+    const { fullRateSeconds, maxThinnedFrames } = gameConfig.replay;
+    expect(r.frames.length).toBeLessThanOrEqual(fullRateSeconds * 120 + 1 + maxThinnedFrames + 1);
+    expect(r.frames[r.frames.length - 1].view.t).toBe(3600);
+    expect(r.frames.reduce((n, f) => n + f.events.length, 0)).toBe(sent);
+    const ts = r.frames.map((f) => f.view.t);
+    expect(ts.every((t, k) => k === 0 || t > ts[k - 1])).toBe(true);
   });
 
   it('carries sound events from thinned steps onto the next kept frame', () => {
