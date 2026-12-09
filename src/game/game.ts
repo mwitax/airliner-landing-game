@@ -536,7 +536,9 @@ export class Game {
     // Past the far end and still flying: the restart prompt stays up whatever hint came before.
     const pastEnd = v.x > dest.threshold + dest.length + 200 && v.radioAlt > 20;
     if (pastEnd && this.landing.phase !== 'done') {
-      const text = 'Missed the runway: press Backspace to fly the approach again';
+      // Backspace restarts the current scenario, which for the full flight is a cold start at the origin.
+      const again = this.scenario === 'approach' ? 'fly the approach again' : 'start the flight again';
+      const text = `Missed the runway: press Backspace to ${again}`;
       if (this.hint?.text !== text) this.hint = { text, at: this.clock };
       return;
     }
