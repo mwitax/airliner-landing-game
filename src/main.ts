@@ -53,14 +53,16 @@ function frame(now: number): void {
   const frameDt = Math.min(0.1, (now - last) / 1000);
   last = now;
   game.handleInput();
-  acc += frameDt;
+  const rate = game.simRate;
+  acc += frameDt * rate;
   let steps = 0;
-  while (acc >= dt && steps < physicsConfig.sim.maxStepsPerFrame) {
+  const maxSteps = physicsConfig.sim.maxStepsPerFrame * rate;
+  while (acc >= dt && steps < maxSteps) {
     game.fixedUpdate(dt);
     acc -= dt;
     steps++;
   }
-  if (steps >= physicsConfig.sim.maxStepsPerFrame) acc = 0;
+  if (steps >= maxSteps) acc = 0;
   game.render(frameDt, acc / dt);
   requestAnimationFrame(frame);
 }

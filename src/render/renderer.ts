@@ -23,7 +23,7 @@ export interface SceneInput {
   palette: Palette;
   headwindKt: number;
   ghost: GhostRender | null;
-  camera: 'follow' | 'runway';
+  camera: 'follow' | 'runway' | 'menu';
   /** Anchor x for the runway camera. */
   runwayCamX: number;
   snapCamera: boolean;
@@ -94,6 +94,10 @@ export class Renderer {
       const halfView = cam.width / ppm / 2;
       const offset = clamp(scene.runwayCamX - v.x, -halfView * 0.6, halfView * 0.6);
       cam.setView(v.x + offset, Math.max((cam.viewHeight * 0.25) / ppm, v.y * 0.7), ppm, scene.dt);
+    } else if (scene.camera === 'menu') {
+      // Frame the attract aircraft in the open gap between the menu cards and controls panel.
+      const lookScale = cam.width <= 1100 ? -0.5 : 0;
+      cam.follow({ x: v.x, y: v.y, vx: v.vx, radioAlt: v.radioAlt }, Math.max(scene.dt, 1 / 240), scene.snapCamera, lookScale);
     } else {
       cam.follow({ x: v.x, y: v.y, vx: v.vx, radioAlt: v.radioAlt }, Math.max(scene.dt, 1 / 240), scene.snapCamera);
     }
@@ -193,6 +197,10 @@ export class Renderer {
       }
       this.prevContact[i] = contact;
     });
+    if (v.reverser > 0.35 && v.legContact[0] && Math.abs(v.vx) > 5) {
+      const intensity = clamp((v.reverser - 0.3) * (Math.abs(v.vx) / 45), 0.15, 1);
+      if (Math.random() < 0.7) this.particles.reverseSpray(v.x + 4.5 * c, Math.max(0.6, v.y + 0.4), v.vx, intensity);
+    }
     if (v.tailContact && Math.abs(v.vx) > 2) {
       const tx = v.x - 9 * c + 0.95 * s;
       this.particles.sparks(tx, v.vx);

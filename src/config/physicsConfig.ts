@@ -111,7 +111,7 @@ export const physicsConfig = {
     flaps: [
       { label: '0', deflectionDeg: 0, cl0: 0.25, stallAlpha: 14 * DEG, cd0: 0, cm0: 0, maxSpeedKt: 999 },
       { label: '1', deflectionDeg: 15, cl0: 0.72, stallAlpha: 13 * DEG, cd0: 0.014, cm0: -0.02, maxSpeedKt: 185 },
-      { label: '2', deflectionDeg: 30, cl0: 1.12, stallAlpha: 12 * DEG, cd0: 0.048, cm0: -0.04, maxSpeedKt: 150 },
+      { label: '2', deflectionDeg: 30, cl0: 1.12, stallAlpha: 12 * DEG, cd0: 0.048, cm0: -0.04, maxSpeedKt: 155 },
     ] as FlapStage[],
     /** Seconds to travel one flap stage. */
     flapStageTime: 3,
@@ -132,17 +132,17 @@ export const physicsConfig = {
     /** Static stability: restoring moment per radian of alpha. More negative is stiffer. */
     cmAlpha: -2.0,
     /** Pitch damping. More negative settles faster. */
-    cmq: -35,
+    cmq: -50,
     /** Pitching moment at full elevator. */
-    cmElevator: 0.6,
+    cmElevator: 0.48,
     /** Nose-down moment added once the wing is stalled. */
     stallBreakCm: -0.18,
     /** Thrust line distance below the CG (positive gives nose-up with power). */
     thrustArm: 0.15,
     /** Elevator surface travel, full range per second. */
-    elevatorRate: 2.5,
+    elevatorRate: 4.5,
     /** How fast trim follows a held stick, per second. 0 turns auto-trim off. */
-    autoTrimRate: 0.08,
+    autoTrimRate: 0.14,
     trimLimit: 0.6,
   },
 
@@ -157,6 +157,8 @@ export const physicsConfig = {
     /** Gas generator speed at flight idle, fraction of max. */
     idleN: 0.62,
     idleThrustFraction: 0.05,
+    /** Ground-idle beta reduces residual thrust on the runway so the plane stops at idle. */
+    groundIdleThrustFraction: 0.015,
     thrustExponent: 1.4,
     /** Time constants for spooling up and down at high RPM, seconds. */
     spoolUpTime: 1.8,
@@ -181,7 +183,7 @@ export const physicsConfig = {
       /** Reverse thrust at full reverse and sea level, fraction of max static thrust. */
       maxThrustFraction: 0.4,
       /** Seconds for the blades to swing between forward and reverse pitch. */
-      transitionTime: 1.2,
+      transitionTime: 0.85,
     },
   },
 
@@ -281,14 +283,14 @@ export const physicsConfig = {
 
   controls: {
     /** Stick travel per second toward a held key, and back to centre on release. */
-    stickRiseRate: 1.4,
-    stickReturnRate: 4.0,
+    stickRiseRate: 2.4,
+    stickReturnRate: 5.5,
     /** Stick authority while Shift is held. */
     fineFactor: 0.35,
     /** Throttle lever travel per second while a key is held. */
     throttleRate: 0.55,
     /** Lever travel per second through the reverse range. */
-    reverseRate: 1.2,
+    reverseRate: 1.8,
     brakeRate: 3,
   },
 

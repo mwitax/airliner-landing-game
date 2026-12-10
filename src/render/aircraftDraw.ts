@@ -375,7 +375,7 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
     if (beaconOn && pose.engineRunning) lamp(ctx, -2.0, -1.62, 0.7, 'rgba(255,40,30,0.9)');
     if (strobeOn && pose.engineRunning) lamp(ctx, -13.95, 6.6, 1.6, 'rgba(255,255,255,0.95)');
     lamp(ctx, -14.1, 0.72, 0.5, 'rgba(255,255,255,0.7)');
-    if (pose.gearPos > 0.98) {
+    if (pose.gearPos > 0.98 && pose.engineRunning) {
       const beam = ctx.createLinearGradient(10.8, -1.1, 70, -4);
       beam.addColorStop(0, `rgba(255,248,220,${0.35 + 0.4 * opt.lights})`);
       beam.addColorStop(1, 'rgba(255,248,220,0)');

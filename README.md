@@ -24,7 +24,8 @@ Click or press a key once in the page to turn on sound (browsers block audio unt
 | Space / B | Wheel brakes |
 | I / Shift+I | Engine start or relight / shutdown |
 | H | Toggle the best-landing ghost |
-| + / − or mouse wheel | Zoom |
+| T | Cycle cruise simulation speed (1× / 2× / 4×, Shift+T for 1×) |
+| + / − / 0 or mouse wheel | Zoom / reset zoom |
 | Esc / P | Pause; Backspace restarts the flight |
 | M | Mute |
 | / | Controls overlay |

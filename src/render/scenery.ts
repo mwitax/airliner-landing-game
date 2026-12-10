@@ -57,27 +57,39 @@ export class Scenery {
       const g = c.getContext('2d')!;
       const rnd = mulberry32(100 + v);
       const puffs = 11 + Math.floor(rnd() * 7);
+      const circles: { cx: number; cy: number; r: number }[] = [];
       for (let i = 0; i < puffs; i++) {
         const t = i / (puffs - 1);
         const cx = 50 + t * 284 + (rnd() - 0.5) * 30;
         const r = 30 + Math.sin(t * Math.PI) * (40 + rnd() * 26);
         const cy = 150 - r * 0.75 - rnd() * 14;
-        const grad = g.createRadialGradient(cx - r * 0.2, cy - r * 0.35, r * 0.1, cx, cy, r);
-        grad.addColorStop(0, p.cloudLight);
-        grad.addColorStop(0.65, p.cloudLight);
-        grad.addColorStop(1, p.cloudShade);
-        g.fillStyle = grad;
+        circles.push({ cx, cy, r });
+      }
+      // Draw the whole cloud silhouette in light first so overlapping puffs merge seamlessly.
+      g.fillStyle = p.cloudLight;
+      for (const { cx, cy, r } of circles) {
         g.beginPath();
         g.arc(cx, cy, r, 0, Math.PI * 2);
         g.fill();
       }
-      // Soften the flat base.
-      const base = g.createLinearGradient(0, 120, 0, 176);
-      base.addColorStop(0, 'rgba(0,0,0,0)');
-      base.addColorStop(1, p.cloudShade);
+      // Apply smooth vertical shading and soft upper-puff volume inside the merged silhouette.
       g.globalCompositeOperation = 'source-atop';
+      for (const { cx, cy, r } of circles) {
+        const hl = g.createRadialGradient(cx - r * 0.25, cy - r * 0.35, r * 0.05, cx, cy, r);
+        hl.addColorStop(0, 'rgba(255,255,255,0.22)');
+        hl.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = hl;
+        g.beginPath();
+        g.arc(cx, cy, r, 0, Math.PI * 2);
+        g.fill();
+      }
+      const base = g.createLinearGradient(0, 70, 0, 176);
+      base.addColorStop(0, 'rgba(0,0,0,0)');
+      base.addColorStop(0.55, 'rgba(0,0,0,0)');
+      base.addColorStop(1, p.cloudShade);
       g.fillStyle = base;
       g.fillRect(0, 0, 384, 176);
+      g.globalCompositeOperation = 'source-over';
       this.cloudSprites.push(c);
     }
   }

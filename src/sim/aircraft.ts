@@ -340,7 +340,7 @@ export function stepAircraft(
   let fy = -drag * sg + lift * cg;
   let m = q * S * P.airframe.meanChord * aero.cm;
 
-  const thrust = engineThrust(s.engine, V, s.y, s.reverser);
+  const thrust = engineThrust(s.engine, V, s.y, s.reverser, weightOnWheels);
   fx += thrust * c;
   fy += thrust * sn;
   m += thrust * P.pitch.thrustArm;

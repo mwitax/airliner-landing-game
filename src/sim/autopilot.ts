@@ -50,11 +50,11 @@ export class Autopilot {
 
     const h = s.radioAlt;
     let gammaTarget: number;
-    if (h < 11) {
+    if (h < 15) {
       // Flare: aim for a sink rate that shrinks with height.
-      const vsTarget = -(0.3 + 0.13 * h);
+      const vsTarget = -(0.25 + 0.105 * h);
       gammaTarget = Math.asin(clamp(vsTarget / Math.max(s.airspeed, 30), -0.2, 0.2));
-      cmd.throttle = h < 6 ? 0 : Math.max(0, s.throttle - dt * 0.6);
+      cmd.throttle = h < 8 ? 0 : Math.max(0, s.throttle - dt * 0.7);
     } else {
       const glideAlt = Math.max(0, dist) * Math.tan(slope);
       const correction = clamp((glideAlt - h) * 0.004, -2.5 * DEG, 2.5 * DEG);
@@ -65,7 +65,7 @@ export class Autopilot {
     }
 
     const pitchTarget = clamp(gammaTarget + s.alpha, -6 * DEG, 8 * DEG);
-    cmd.stick = clamp(2.5 * (pitchTarget - s.pitch) - 1.0 * s.pitchRate, -1, 1);
+    cmd.stick = clamp(4.0 * (pitchTarget - s.pitch) - 1.4 * s.pitchRate, -1, 1);
     return cmd;
   }
 }

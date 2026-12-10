@@ -57,8 +57,8 @@ export class CalloutSystem {
     }
     this.lastFt = ft;
 
-    // "Retard" from 20 ft until the thrust levers are at idle.
-    if (ft < 20 && !onGround && v.throttle > 0.1 && v.vy < 0 && v.gearPos > 0.99 && v.t - this.retardAt > 1.3) {
+    // "Retard" below 15 ft until the thrust levers are at idle, without clobbering an altitude callout on the same step.
+    if (out.length === 0 && ft < 15 && !onGround && v.throttle > 0.1 && v.vy < 0 && v.gearPos > 0.99 && v.t - this.retardAt > 1.3) {
       this.retardAt = v.t;
       out.push({ text: 'RETARD', speech: 'retard', urgent: true });
     }

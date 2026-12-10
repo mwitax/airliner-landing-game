@@ -43,7 +43,7 @@ describe('throttle lever', () => {
   it('cannot reach reverse in the air, even if the key is held through touchdown', () => {
     const c = new Controls();
     const { kb, held } = fakeKeys();
-    held.add('KeyA');
+    held.add('ArrowDown');
     hold(c, kb, 1, false);
     expect(c.reverse).toBe(0);
     hold(c, kb, 1, true);
@@ -85,5 +85,19 @@ describe('throttle lever', () => {
     held.clear();
     hold(c, kb, dt, false);
     expect(c.reverse).toBe(0);
+  });
+
+  it('scales stick rise rate when Shift fine control is held', () => {
+    const fast = new Controls();
+    const fine = new Controls();
+    const kFast = fakeKeys();
+    const kFine = fakeKeys();
+    kFast.held.add('ArrowLeft');
+    kFine.held.add('ArrowLeft');
+    kFine.kb.shift = true;
+    hold(fast, kFast.kb, 0.15, false);
+    hold(fine, kFine.kb, 0.15, false);
+    expect(fine.stick).toBeGreaterThan(0);
+    expect(fine.stick).toBeLessThan(fast.stick * 0.5);
   });
 });

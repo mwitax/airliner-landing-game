@@ -23,6 +23,9 @@ import {
   drawMenu,
   drawPause,
   menuCardAt,
+  pauseActionAt,
+  replayBarSeekAt,
+  resultsActionAt,
   drawReplayBar,
   drawResults,
   drawTouchdownFlash,
@@ -81,6 +84,7 @@ export class Game {
   private showHelp = false;
   private showDebug = false;
   private snapCamera = true;
+  private _simRate: 1 | 2 | 4 = 1;
   private speedTrend = 0;
   private lastAirspeed = 0;
   private fps = 60;
@@ -139,6 +143,10 @@ export class Game {
     settleOnGround(this.sim);
   }
 
+  get simRate(): 1 | 2 | 4 {
+    return this.mode === 'flying' ? this._simRate : 1;
+  }
+
   private resetFlightState(armed: boolean): void {
     this.controls.syncFrom(this.sim);
     this.landing = new LandingMonitor(armed);
@@ -156,6 +164,7 @@ export class Game {
     this.lastAirspeed = this.sim.airspeed;
     this.speedTrend = 0;
     this.snapCamera = true;
+    this._simRate = 1;
     this.renderer.resetEffects();
     this.voice.cancel();
   }
@@ -239,11 +248,18 @@ export class Game {
       if (tag) tags.push(tag);
     }
     this.landing.update(this.sim);
-    if (this.landing.phase === 'airborne' && this.recorder.touchdownT !== null) this.recorder.clearTouchdown();
+    if (this.landing.phase === 'airborne' && this.recorder.touchdownT !== null) {
+      this.recorder.clearTouchdown();
+      this.tdFlash = null;
+    }
 
     this.prevView = this.currView;
     this.currView = viewFromState(this.sim);
     this.recorder.push(this.currView, tags);
+
+    if (this._simRate > 1 && !this.canAccelerate(this.currView)) {
+      this._simRate = 1;
+    }
 
     if (!silent && this.mode !== 'results') {
       for (const c of this.callouts.update(this.currView)) {
@@ -286,7 +302,10 @@ export class Game {
     if (tag && !silent && this.mode !== 'menu') this.playTag(tag);
     if (e.type === 'touch' && e.leg === 'main' && this.mode === 'flying' && !this.tdFlash) {
       const flash = this.landing.touchdownFlash();
-      if (flash) this.tdFlash = { ...flash, at: this.clock };
+      if (flash) {
+        this.tdFlash = { ...flash, at: this.clock };
+        this.callout = null;
+      }
     }
     return tag;
   }
@@ -342,6 +361,10 @@ export class Game {
         this.zoom(1 / 1.2);
         continue;
       }
+      if (code === 'Digit0' || code === 'Numpad0') {
+        this.renderer.cam.userZoom = 1;
+        continue;
+      }
       switch (this.mode) {
         case 'menu':
           this.menuKey(code);
@@ -372,11 +395,39 @@ export class Game {
     this.renderer.cam.userZoom = clamp(this.renderer.cam.userZoom * factor, c.minUserZoom, c.maxUserZoom);
   }
 
-  /** A click at canvas CSS pixel (px, py). On the menu it starts the card under it, else the highlighted one. */
+  /** A click at canvas CSS pixel (px, py). Handles menu cards, pause/results buttons, and replay seek. */
   click(px: number, py: number): void {
     if (!this.audio.ready) this.audio.init();
-    if (this.mode !== 'menu') return;
-    this.startFlight(menuCardAt(this.renderer.width, this.renderer.height, px, py) ?? this.menuChoice);
+    const W = this.renderer.width;
+    const H = this.renderer.height;
+    if (this.mode === 'menu') {
+      this.startFlight(menuCardAt(W, H, px, py) ?? this.menuChoice);
+      return;
+    }
+    if (this.mode === 'paused') {
+      const act = pauseActionAt(this.renderer.ctx, W, H, px, py);
+      if (act === 'resume') this.resume();
+      else if (act === 'restart') this.startFlight(this.scenario);
+      else if (act === 'menu') this.toMenu();
+      return;
+    }
+    if (this.mode === 'results' && this.result) {
+      const act = resultsActionAt(this.renderer.ctx, W, H, this.result, this.recorder.hasData, this.showGhost, px, py);
+      if (act === 'again') this.startFlight(this.scenario);
+      else if (act === 'replay' && this.recorder.hasData) this.startReplay();
+      else if (act === 'ghost') this.showGhost = !this.showGhost;
+      else if (act === 'menu') this.toMenu();
+      return;
+    }
+    if (this.mode === 'replay' && this.replay) {
+      const viewH = H - UI.panelHeight * hudScale(W);
+      const target = replayBarSeekAt(W, viewH, px, py);
+      if (target !== null) {
+        this.replay.seek(target);
+        this.renderer.resetEffects();
+        this.callouts.reset();
+      }
+    }
   }
 
   /** The menu highlight follows the pointer, so it always shows what a click will start. */
@@ -394,11 +445,29 @@ export class Game {
     } else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') this.startFlight(this.menuChoice);
   }
 
+  private canAccelerate(v: AircraftView): boolean {
+    const dest = destinationRunway();
+    return (
+      this.mode === 'flying' &&
+      !v.legContact.some(Boolean) &&
+      v.radioAlt > 500 * FT &&
+      dest.threshold - v.x > 9000 &&
+      activeWarnings(v).length === 0
+    );
+  }
+
   private flyingKey(code: string, shift: boolean): void {
     if (code === 'Escape' || code === 'KeyP') this.pause();
     else if (code === 'Backspace') this.startFlight(this.scenario);
     else if (code === 'KeyH') this.showGhost = !this.showGhost;
-    else if (this.controls.press(code, shift)) {
+    else if (code === 'KeyT') {
+      if (shift || this._simRate === 4) this._simRate = 1;
+      else if (this.canAccelerate(this.currView)) this._simRate = this._simRate === 1 ? 2 : 4;
+      else {
+        this._simRate = 1;
+        this.hint = { text: 'Cruise speed-up available airborne above 500 ft and >5 nm out', at: this.clock };
+      }
+    } else if (this.controls.press(code, shift)) {
       // Cockpit switch handled.
     }
   }
@@ -499,7 +568,7 @@ export class Game {
       palette: this.palette,
       headwindKt: this.windSettings.headwindKt,
       ghost: this.ghostRender(view),
-      camera: this.mode === 'replay' ? this.replayCam : 'follow',
+      camera: this.mode === 'menu' ? 'menu' : this.mode === 'replay' ? this.replayCam : 'follow',
       runwayCamX: dest.threshold + (this.result?.touchdown?.distance ?? 300),
       snapCamera: this.snapCamera,
     });
@@ -556,11 +625,11 @@ export class Game {
     if (v.reverse > 0) this.reverseTaught = true;
     if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
       this.reverseTaught = true;
-      this.hint = { text: 'Reverse thrust: pull to idle, then press ↓ again', at: this.clock };
+      this.hint = { text: 'Reverse thrust: pull to idle (X or ↓), then press ↓ again', at: this.clock };
     }
     if (!this.hint) return;
     const age = this.clock - this.hint.at;
-    if (this.hint.text.startsWith('Reverse')) {
+    if (this.hint.text.startsWith('Reverse') || this.hint.text.startsWith('Cruise')) {
       if (age > 7 || v.reverse > 0) this.hint = null;
     } else if (this.scenario === 'flight') {
       if (v.engineMode === 'running' && this.hint.text.startsWith('Press I')) {
@@ -637,19 +706,24 @@ export class Game {
     if (v.flapsPos > 0.05) maxKt = Math.min(maxKt, flapParams(stage).maxSpeedKt);
     if (v.gearPos > 0.05) maxKt = Math.min(maxKt, physicsConfig.gear.maxExtendedSpeedKt);
 
+    const distToThreshold = dest.threshold - v.x;
+    const papiRelevant = airborne && distToThreshold > 0 && distToThreshold <= 10000;
+    const flashShowing = this.tdFlash !== null && this.clock - this.tdFlash.at < 3.2;
+
     return {
       view: v,
       vrefKt: vref(physicsConfig.aero.flaps.length - 1) / KT,
       stallKt: stallSpeed(v.flapsPos) / KT,
       maxKt,
       runway: dest,
-      distToThreshold: dest.threshold - v.x,
+      distToThreshold,
       headwindKt: this.windSettings.headwindKt,
       gustKt: this.windSettings.gustKt,
-      papi: papiState(eye.x - dest.threshold, eye.y),
+      papi: papiRelevant ? papiState(eye.x - dest.threshold, eye.y) : null,
       gsDevDeg: gsDev,
+      simRate: this.simRate,
       warnings: activeWarnings(v),
-      callout: this.callout ? { text: this.callout.text, age: this.clock - this.callout.at } : null,
+      callout: !flashShowing && this.callout ? { text: this.callout.text, age: this.clock - this.callout.at } : null,
       trim: v.elevator - v.stick,
       thrustFrac: v.thrust / physicsConfig.engine.maxStaticThrust,
       speedTrendKt: this.speedTrend / KT,

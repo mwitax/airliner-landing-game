@@ -137,6 +137,17 @@ describe('flight model', () => {
     run(s, 4, (st) => ({ ...hold(st), throttle: 0 }));
     expect(s.crashed).toBe('GEAR-UP LANDING');
   });
+
+  it('decelerates to a stop at idle on the runway without braking', () => {
+    const rwy = destinationRunway();
+    const s = createAircraft({ x: rwy.threshold + 200, y: 3.2, flapStage: 2, throttle: 0, engineRunning: true });
+    settleOnGround(s);
+    s.vx = 20 * KT;
+    run(s, 100, (st) => ({ ...hold(st), throttle: 0, brakes: 0 }));
+    expect(s.crashed).toBeNull();
+    expect(Math.abs(s.vx)).toBeLessThan(1.5);
+    expect(s.x).toBeLessThan(rwy.threshold + rwy.length);
+  });
 });
 
 describe('reverse thrust', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gameConfig } from '../src/config/gameConfig';
 import { physicsConfig } from '../src/config/physicsConfig';
-import { FlightRecorder } from '../src/game/replay';
+import { FlightRecorder, ReplayPlayer } from '../src/game/replay';
 import { createAircraft } from '../src/sim/aircraft';
 import { viewFromState } from '../src/sim/view';
 
@@ -122,5 +122,18 @@ describe('flight recorder', () => {
     const ts = r.frames.map((f) => f.view.t);
     expect(Math.min(...ts)).toBeLessThan(30 - 14.9);
     expect(Math.max(...ts)).toBeLessThan(34.1);
+  });
+
+  it('seeks to an arbitrary replay progress position', () => {
+    const r = new FlightRecorder();
+    record(r, 0, 10);
+    const p = new ReplayPlayer(r.frames);
+    p.seek(0.5);
+    expect(p.progress).toBeCloseTo(0.5, 2);
+    expect(p.view().t).toBeCloseTo(5, 1);
+    p.seek(1);
+    expect(p.finished).toBe(true);
+    p.seek(0);
+    expect(p.view().t).toBeCloseTo(0, 1);
   });
 });

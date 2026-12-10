@@ -41,7 +41,7 @@ export const gameConfig = {
       detail: '4.3 nm out, 1,400 ft, flaps 1, gear up',
       /** Distance from the aiming point at the start, metres. */
       distanceM: 8000,
-      speedKt: 150,
+      speedKt: 145,
       flapStage: 1,
       gearDown: false,
     },

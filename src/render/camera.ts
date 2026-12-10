@@ -60,13 +60,13 @@ export class Camera {
     return Math.exp(lerp(Math.log(C.groundViewM), Math.log(C.highViewM), t)) / this.userZoom;
   }
 
-  follow(target: CameraTarget, dt: number, snap = false): void {
+  follow(target: CameraTarget, dt: number, snap = false, lookAheadScale = 1): void {
     const base = Math.min(this.width, this.viewHeight * 2.0);
     const ppmTarget = base / this.viewWidthFor(target.radioAlt);
     this.ppm = snap ? ppmTarget : expApproach(this.ppm, ppmTarget, C.zoomTau, dt);
 
     const visibleW = this.width / this.ppm;
-    const offsetTarget = clamp(target.vx * C.lookAhead, -visibleW * 0.25, visibleW * 0.22);
+    const offsetTarget = clamp(target.vx * C.lookAhead, -visibleW * 0.25, visibleW * 0.22) * lookAheadScale;
     this.lookOffset = snap ? offsetTarget : expApproach(this.lookOffset, offsetTarget, 0.6, dt);
     // Keep the ground at least a quarter of the way up from the bottom of the view.
     const floorTarget = (this.viewHeight * 0.25) / this.ppm;

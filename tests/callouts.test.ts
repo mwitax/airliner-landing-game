@@ -30,4 +30,25 @@ describe('altitude callouts', () => {
     const c = new CalloutSystem();
     expect(descend(c, 1400, 450)).toEqual(['500']);
   });
+
+  it('calls 20, RETARD, and 10 without swallowing 20 when throttle is above idle', () => {
+    const c = new CalloutSystem();
+    const out: string[] = [];
+    for (let i = 0; i <= 100; i++) {
+      const ft = 30 - (25 * i) / 100;
+      const v: AircraftView = {
+        ...base,
+        t: i * 0.05,
+        radioAlt: ft * FT,
+        vy: -2.5,
+        throttle: 0.4,
+        gearPos: 1,
+        legContact: [false, false],
+      };
+      out.push(...c.update(v).map((x) => x.text));
+    }
+    expect(out).toContain('20');
+    expect(out).toContain('RETARD');
+    expect(out).toContain('10');
+  });
 });

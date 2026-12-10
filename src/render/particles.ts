@@ -53,6 +53,24 @@ export class Particles {
     this.emit('dust', x, 0.3, (Math.random() - 0.5) * 4, vx * 0.3, 0.5 + Math.random(), 1.2 + Math.random(), 0.6, 1.4);
   }
 
+  /** Misty spray kicked forward/outward by reverse propeller blast. */
+  reverseSpray(x: number, y: number, vx: number, intensity: number): void {
+    const n = Math.ceil(intensity * 2);
+    for (let i = 0; i < n; i++) {
+      this.emit(
+        'smoke',
+        x + (Math.random() - 0.3) * 2.5,
+        Math.max(0.25, y - Math.random() * 0.4),
+        (Math.random() - 0.5) * 4,
+        vx + 8 + Math.random() * 10,
+        0.4 + Math.random() * 1.1,
+        0.45 + Math.random() * 0.4,
+        0.5 + intensity * 0.45,
+        2.6,
+      );
+    }
+  }
+
   sparks(x: number, vx: number): void {
     for (let i = 0; i < 4; i++) {
       this.emit('spark', x, 0.1, (Math.random() - 0.5) * 2, vx * (0.4 + Math.random() * 0.4), 1 + Math.random() * 3, 0.25 + Math.random() * 0.3, 0.12, 0);
