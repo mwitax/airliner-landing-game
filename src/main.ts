@@ -50,7 +50,7 @@ let last = performance.now();
 let acc = 0;
 
 function frame(now: number): void {
-  const frameDt = Math.min(0.1, (now - last) / 1000);
+  const frameDt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   game.handleInput();
   const rate = game.simRate;

@@ -18,7 +18,7 @@ export type TimeOfDay = 'day' | 'golden' | 'dusk';
 
 export const gameConfig = {
   title: 'FLARE',
-  subtitle: 'Regional landing prototype',
+  subtitle: 'Regional flight simulator',
 
   world: {
     runways: [
@@ -38,7 +38,7 @@ export const gameConfig = {
   scenarios: {
     approach: {
       label: 'Final approach',
-      detail: '4.3 nm out, 1,400 ft, flaps 1, gear up',
+      detail: 'Brennan Bay  ·  4.2 NM  ·  1,400 ft',
       /** Distance from the aiming point at the start, metres. */
       distanceM: 8000,
       speedKt: 145,
@@ -47,7 +47,7 @@ export const gameConfig = {
     },
     flight: {
       label: 'Full flight',
-      detail: 'Cold start at Ashford, land at Brennan Bay',
+      detail: 'Ashford to Brennan Bay  ·  Cold start',
       /** Distance past runway A's threshold where the aircraft is parked. */
       startOffsetM: 120,
       flapStage: 1,
@@ -56,8 +56,8 @@ export const gameConfig = {
 
   camera: {
     /** Visible world width near the ground and high up, metres. */
-    groundViewM: 150,
-    highViewM: 850,
+    groundViewM: 108,
+    highViewM: 412,
     /** Height above ground at which the camera is fully zoomed out. */
     highAltitudeM: 900,
     zoomTau: 0.8,

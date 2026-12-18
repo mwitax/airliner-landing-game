@@ -16,7 +16,7 @@ export interface GhostRender {
 
 export interface SceneInput {
   view: AircraftView;
-  /** Wall-clock seconds, for animated lights. */
+  /** Simulation seconds for lights and windsock animation. */
   time: number;
   /** Seconds of simulated time since the last frame (scaled in slow-motion replays). */
   dt: number;
@@ -95,11 +95,17 @@ export class Renderer {
       const offset = clamp(scene.runwayCamX - v.x, -halfView * 0.6, halfView * 0.6);
       cam.setView(v.x + offset, Math.max((cam.viewHeight * 0.25) / ppm, v.y * 0.7), ppm, scene.dt);
     } else if (scene.camera === 'menu') {
-      // Frame the attract aircraft in the open gap between the menu cards and controls panel.
-      const lookScale = cam.width <= 1100 ? -0.5 : 0;
-      cam.follow({ x: v.x, y: v.y, vx: v.vx, radioAlt: v.radioAlt }, Math.max(scene.dt, 1 / 240), scene.snapCamera, lookScale);
+      // Reserve the left third for the flight selector. Hold the airframe in
+      // frame while the runway rises into view underneath it.
+      const portrait = cam.width < cam.height * 0.95;
+      const ppm = Math.min(cam.width / (portrait ? 40 : 60), cam.height / 24);
+      const sx = cam.width * (portrait ? 0.5 : 0.694);
+      const sy = cam.height * (portrait ? 0.23 : 0.389);
+      const floor = cam.height * (portrait ? 0.42 : 0.78);
+      cam.setView(v.x + (cam.cx - sx) / ppm, Math.max(v.y + (sy - cam.cy) / ppm, (floor - cam.cy) / ppm), ppm, scene.dt);
+      cam.horizonY = cam.height * (portrait ? 0.34 : 0.635);
     } else {
-      cam.follow({ x: v.x, y: v.y, vx: v.vx, radioAlt: v.radioAlt }, Math.max(scene.dt, 1 / 240), scene.snapCamera);
+      cam.follow({ x: v.x, y: v.y, vx: v.vx, radioAlt: v.radioAlt }, scene.dt, scene.snapCamera);
     }
     this.emitEffects(v, scene.dt);
     this.particles.update(scene.dt, v.windX);
@@ -199,7 +205,7 @@ export class Renderer {
     });
     if (v.reverser > 0.35 && v.legContact[0] && Math.abs(v.vx) > 5) {
       const intensity = clamp((v.reverser - 0.3) * (Math.abs(v.vx) / 45), 0.15, 1);
-      if (Math.random() < 0.7) this.particles.reverseSpray(v.x + 4.5 * c, Math.max(0.6, v.y + 0.4), v.vx, intensity);
+      if (Math.random() < 32 * dt) this.particles.reverseSpray(v.x + 4.5 * c, 0.7, v.vx, intensity);
     }
     if (v.tailContact && Math.abs(v.vx) > 2) {
       const tx = v.x - 9 * c + 0.95 * s;

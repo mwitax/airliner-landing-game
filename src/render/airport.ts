@@ -1,6 +1,7 @@
 import { gameConfig, type RunwayDef } from '../config/gameConfig';
-import { clamp, RAD } from '../core/math';
+import { clamp } from '../core/math';
 import { hash01 } from '../core/random';
+import { approachLights, PAPI_HEIGHT } from '../sim/approach';
 import type { Camera } from './camera';
 import type { Palette } from './palette';
 
@@ -128,15 +129,30 @@ export function drawAirportGround(ctx: Ctx, cam: Camera, p: Palette, r: RunwayDe
 
   quad(ctx, cam, t - 60, t + L + 60, -half - 4, half + 4, p.shoulder);
   quad(ctx, cam, t, t + L, -half, half, p.asphalt);
-  // Concrete panels and rubber deposits in the touchdown zone.
+  // Longitudinal paving strips, transverse seams and rubber where the
+  // mains spin up. Anchor texture to the pavement as the camera tracks.
+  const [left, right] = cam.visibleXRange(-half, 25);
+  for (let z = -half; z < half; z += 3.75) {
+    quad(ctx, cam, t, t + L, z, z + 3.75, p.asphaltLight, 0.12 + hash01(z * 4, 18) * 0.38);
+    quad(ctx, cam, t, t + L, z, z + 0.12, '#151822', 0.26);
+  }
+  for (let x = t + Math.max(0, Math.floor((left - t) / 18)) * 18; x < Math.min(t + L, right); x += 18) {
+    quad(ctx, cam, x, x + 0.07, -half, half, '#14141b', 0.28);
+    for (let i = 0; i < 18; i++) {
+      const z = (hash01(x, i) - 0.5) * r.width;
+      const a = x + hash01(x, i + 40) * 14;
+      quad(ctx, cam, a, a + hash01(x, i + 78) * 5, z, z + 0.22, p.marking, 0.05);
+    }
+  }
   for (let x = t; x < t + L; x += 200) {
     if (hash01(x, 9) > 0.5) quad(ctx, cam, x, x + 200, -half, half, p.asphaltLight, 0.35);
   }
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 80; i++) {
     const x0 = t + 220 + hash01(i, 21) * 420;
-    const len = 40 + hash01(i, 22) * 90;
+    if (x0 > right || x0 + 130 < left) continue;
+    const len = 15 + hash01(i, 22) * 95;
     const zc = (hash01(i, 23) > 0.5 ? 1 : -1) * (2 + hash01(i, 24) * 5);
-    quad(ctx, cam, x0, x0 + len, zc - 0.8, zc + 0.8, '#15161a', 0.18);
+    quad(ctx, cam, x0, x0 + len, zc - 0.16, zc + 0.16, '#15161a', 0.24);
   }
 
   const mark = p.marking;
@@ -179,8 +195,25 @@ export function drawAirportBuildings(ctx: Ctx, cam: Camera, p: Palette, r: Runwa
   for (const hx of [t + 260, t + 400]) {
     const a = cam.project(hx + 12, 0, -175);
     const b = cam.project(hx + 108, 12, -175);
-    ctx.fillStyle = p.buildingShade;
-    ctx.fillRect(a.sx, b.sy, b.sx - a.sx, a.sy - b.sy);
+    if (a.sx > cam.width || b.sx < 0) continue;
+    const w = b.sx - a.sx, h = a.sy - b.sy;
+    const door = ctx.createLinearGradient(0, b.sy, 0, a.sy);
+    door.addColorStop(0, p.asphalt);
+    door.addColorStop(0.28, p.buildingShade);
+    door.addColorStop(1, p.building);
+    ctx.fillStyle = door;
+    ctx.fillRect(a.sx, b.sy, w, h);
+    for (let i = 0; i < 32; i++) {
+      const x = a.sx + i * w / 32;
+      ctx.fillStyle = p.glass;
+      ctx.fillRect(x + 1, b.sy + h * 0.45, w / 32 - 2, h * 0.18);
+      ctx.fillStyle = i % 4 ? 'rgba(17,29,46,0.18)' : p.buildingShade;
+      ctx.fillRect(x, b.sy, Math.max(0.7, w / 350), h);
+    }
+    ctx.fillStyle = p.asphalt;
+    ctx.fillRect(a.sx - w / 8, b.sy - h / 3, w * 1.25, h * 0.06);
+    ctx.fillStyle = p.glass;
+    ctx.fillRect(a.sx - w * 0.09, b.sy + h * 0.77, w * 0.02, h * 0.23);
   }
   // Terminal: three pavilions with glass curtain walls, mullions and a roof cap.
   for (const [a, b, h] of [
@@ -236,6 +269,14 @@ export function drawAirportLights(
     lightDot(ctx, cam, x, 0.4, -r.width / 2 - 1, edge, 'rgba(255,220,150,0.6)', lights, 0.25);
     lightDot(ctx, cam, x, 0.4, r.width / 2 + 1, edge, 'rgba(255,220,150,0.6)', lights, 0.25);
   }
+  // Recessed runway centreline lamps. The final stretch changes to red.
+  const [left, right] = cam.visibleXRange(0, 10);
+  for (let i = Math.max(1, Math.ceil((left - t) / 15)); i * 15 < Math.min(L, right - t); i++) {
+    const remaining = L - i * 15;
+    const red = remaining < 300 || (remaining < 900 && i % 2 === 0);
+    const color = red ? '#ff4844' : '#fff2ce';
+    lightDot(ctx, cam, t + i * 15, 0.04, 0, color, color, lights, 0.115);
+  }
   for (let z = -21; z <= 21; z += 3) {
     lightDot(ctx, cam, t - 2, 0.3, z, '#9dffb0', 'rgba(80,255,130,0.55)', lights, 0.25);
     lightDot(ctx, cam, t + L + 2, 0.3, z, '#ff8a8a', 'rgba(255,60,60,0.55)', lights, 0.25);
@@ -247,6 +288,14 @@ export function drawAirportLights(
     const x = t - k * 60;
     const y = 0.8 + k * 0.08;
     const width = k === 5 ? 15 : 3;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#635953';
+    for (let z = -width; z <= width; z += 3) {
+      const pole = cam.project(x, y, z);
+      const ground = cam.project(x, 0, z);
+      ctx.fillRect(pole.sx, pole.sy, Math.max(1, 0.1 * cam.ppm), ground.sy - pole.sy);
+    }
+    ctx.globalCompositeOperation = 'lighter';
     for (let z = -width; z <= width; z += 1.5) lightDot(ctx, cam, x, y, z, '#fff6dc', 'rgba(255,240,200,0.5)', lights, 0.22);
     if (k - 1 === rabbit) {
       const pr = cam.project(x, y, 0);
@@ -256,14 +305,14 @@ export function drawAirportLights(
   ctx.restore();
 
   // PAPI: four units, white above each unit's angle, red below.
-  const papi = papiState(eye.x - t, eye.y);
+  const papi = approachLights(eye.x - t, eye.y).white;
   const px = t + PAPI_X;
   for (let i = 0; i < 4; i++) {
     const base = cam.project(px, 0, PAPI_Z[i]);
     const top = cam.project(px + 1.5, 1.2, PAPI_Z[i]);
     ctx.fillStyle = '#2b2f36';
     ctx.fillRect(base.sx, top.sy, top.sx - base.sx, base.sy - top.sy);
-    const lp = cam.project(px, 0.8, PAPI_Z[i]);
+    const lp = cam.project(px, PAPI_HEIGHT, PAPI_Z[i]);
     const white = papi[i];
     const r0 = Math.max(1.8, 0.5 * cam.ppm * lp.s);
     ctx.save();
@@ -275,16 +324,6 @@ export function drawAirportLights(
     ctx.arc(lp.sx, lp.sy, r0, 0, Math.PI * 2);
     ctx.fill();
   }
-}
-
-/**
- * PAPI unit colours seen from an eye point (x relative to the threshold,
- * height above the runway). Index 0 is the unit nearest the runway; true = white.
- */
-export function papiState(relX: number, eyeY: number): boolean[] {
-  const dist = PAPI_X - relX;
-  const angle = dist > 0 ? Math.atan2(eyeY - 0.8, dist) * RAD : 90;
-  return gameConfig.world.papiAngles.map((a) => angle > a);
 }
 
 /** Windsock: points downwind, stiffens with wind speed and flutters in gusts. */

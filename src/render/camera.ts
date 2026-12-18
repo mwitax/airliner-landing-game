@@ -60,20 +60,21 @@ export class Camera {
     return Math.exp(lerp(Math.log(C.groundViewM), Math.log(C.highViewM), t)) / this.userZoom;
   }
 
-  follow(target: CameraTarget, dt: number, snap = false, lookAheadScale = 1): void {
+  follow(target: CameraTarget, dt: number, snap = false): void {
     const base = Math.min(this.width, this.viewHeight * 2.0);
     const ppmTarget = base / this.viewWidthFor(target.radioAlt);
     this.ppm = snap ? ppmTarget : expApproach(this.ppm, ppmTarget, C.zoomTau, dt);
 
     const visibleW = this.width / this.ppm;
-    const offsetTarget = clamp(target.vx * C.lookAhead, -visibleW * 0.25, visibleW * 0.22) * lookAheadScale;
+    const offsetTarget = clamp(target.vx * C.lookAhead, -visibleW * 0.25, visibleW * 0.22);
     this.lookOffset = snap ? offsetTarget : expApproach(this.lookOffset, offsetTarget, 0.6, dt);
     // Keep the ground at least a quarter of the way up from the bottom of the view.
     const floorTarget = (this.viewHeight * 0.25) / this.ppm;
     this.floorY = snap ? floorTarget : expApproach(this.floorY, floorTarget, 0.3, dt);
 
     this.x = target.x + this.lookOffset;
-    this.y = Math.max(target.y, this.floorY);
+    // Keep the aircraft clear of the mountain ridge and reveal the runway earlier.
+    this.y = Math.max(target.y - (this.viewHeight * 0.065) / this.ppm, this.floorY);
     this.updateHorizon();
     this.updateShake(dt);
   }
@@ -89,7 +90,7 @@ export class Camera {
 
   private updateHorizon(): void {
     const groundLine = this.cy + this.y * this.ppm;
-    this.horizonY = Math.min(this.viewHeight * 0.52, groundLine - this.viewHeight * 0.24);
+    this.horizonY = Math.min(this.viewHeight * 0.68, groundLine - this.viewHeight * 0.24);
   }
 
   addShake(amount: number): void {
@@ -97,6 +98,7 @@ export class Camera {
   }
 
   private updateShake(dt: number): void {
+    if (dt <= 0) return;
     this.shakeAmp = expApproach(this.shakeAmp, 0, 0.25, dt);
     this.shakeX = (Math.random() * 2 - 1) * this.shakeAmp;
     this.shakeY = (Math.random() * 2 - 1) * this.shakeAmp;

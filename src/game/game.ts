@@ -7,12 +7,12 @@ import { Controls } from '../input/controls';
 import type { Keyboard } from '../input/keyboard';
 import { flapParams, stallSpeed, vref } from '../sim/aero';
 import { createAircraft, settleOnGround, stepAircraft, type AircraftState, type PilotCommands } from '../sim/aircraft';
+import { airPathAngle, approachLights } from '../sim/approach';
 import { Autopilot } from '../sim/autopilot';
 import type { SimEvent } from '../sim/events';
 import { createTrimmedAircraft } from '../sim/trim';
 import { viewFromState, lerpView, type AircraftView } from '../sim/view';
-import { randomWind, WindField, type WindSettings } from '../sim/wind';
-import { papiState } from '../render/airport';
+import { randomWind, WindField } from '../sim/wind';
 import { drawHud, hudScale, UI, type HudData } from '../render/hud';
 import { PALETTES, type Palette } from '../render/palette';
 import type { GhostRender, Renderer } from '../render/renderer';
@@ -22,7 +22,7 @@ import {
   drawHint,
   drawMenu,
   drawPause,
-  menuCardAt,
+  menuActionAt,
   pauseActionAt,
   replayBarSeekAt,
   resultsActionAt,
@@ -37,6 +37,20 @@ import { FlightRecorder, ghostFromFrames, ghostPoseAt, loadGhost, ReplayPlayer, 
 
 type Mode = 'menu' | 'flying' | 'paused' | 'results' | 'replay';
 export type Scenario = 'approach' | 'flight';
+
+const APPROACH_HINT = 'G  Gear down    ·    F  Flaps 2    ·    Aim for two white and two red lights';
+const LIGHTING: { id: TimeOfDay | 'random'; label: string }[] = [
+  { id: 'golden', label: 'Golden hour' },
+  { id: 'dusk', label: 'Dusk' },
+  { id: 'day', label: 'Daylight' },
+  { id: 'random', label: 'Random sky' },
+];
+const WINDS = [
+  { label: 'Variable', settings: null },
+  { label: 'Calm', settings: { headwindKt: 0, gustKt: 0, turbulence: 0 } },
+  { label: 'Breezy', settings: { headwindKt: 10, gustKt: 4, turbulence: 0.4 } },
+  { label: 'Gusty', settings: { headwindKt: 15, gustKt: 10, turbulence: 0.84 } },
+];
 
 const REPLAY_SPEEDS = [0.25, 0.5, 1, 2];
 
@@ -54,9 +68,10 @@ export class Game {
   private scenario: Scenario = 'approach';
   private menuChoice: Scenario = 'approach';
 
+  private lightIndex = 0;
+  private windIndex = 0;
   private sim!: AircraftState;
   private wind!: WindField;
-  private windSettings!: WindSettings;
   private palette: Palette = PALETTES.day;
   private readonly controls = new Controls();
   private autopilot: Autopilot | null = null;
@@ -98,6 +113,9 @@ export class Game {
     private readonly dev: DevOptions = {},
   ) {
     this.voice = new GpwsVoice((urgent) => this.audio.beep(urgent));
+    const light = dev.timeOfDay ?? gameConfig.world.timeOfDay;
+    this.lightIndex = LIGHTING.findIndex(l => l.id === (light === 'random' && !dev.scenario ? 'golden' : light));
+    if (this.lightIndex < 0) this.lightIndex = 0;
     if (dev.scenario) {
       this.startFlight(dev.scenario);
       if (dev.skipSeconds) this.fastForward(dev.skipSeconds);
@@ -109,7 +127,7 @@ export class Game {
   // ---- Flight setup -----------------------------------------------------------
 
   private pickPalette(seed: number): Palette {
-    const tod = this.dev.timeOfDay ?? gameConfig.world.timeOfDay;
+    const tod = LIGHTING[this.lightIndex].id;
     if (tod !== 'random') return PALETTES[tod];
     const options: TimeOfDay[] = ['day', 'day', 'golden', 'dusk'];
     return PALETTES[options[seed % options.length]];
@@ -121,14 +139,15 @@ export class Game {
     const aim = dest.threshold + gameConfig.world.aimingPointM;
     const x = aim - sc.distanceM;
     const y = sc.distanceM * Math.tan(gameConfig.world.glideSlopeDeg * DEG);
+    const wind = this.wind.sample(0, x, y);
     this.sim = createTrimmedAircraft({
       x,
       y,
       airspeed: sc.speedKt * KT,
-      gamma: -gameConfig.world.glideSlopeDeg * DEG,
+      gamma: airPathAngle(-gameConfig.world.glideSlopeDeg * DEG, sc.speedKt * KT, wind),
       flapStage: sc.flapStage,
       gearDown: sc.gearDown,
-      wind: this.wind.sample(0, x, y),
+      wind,
     });
   }
 
@@ -174,8 +193,9 @@ export class Game {
     this.audio.setSuspended(false);
     this.scenario = scenario;
     const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-    this.windSettings = randomWind(seed);
-    this.wind = new WindField(this.windSettings, seed);
+    this.showHelp = false;
+    this.renderer.canvas.style.cursor = 'default';
+    this.wind = new WindField(WINDS[this.windIndex].settings ?? randomWind(seed), seed);
     this.palette = this.pickPalette(seed);
     if (scenario === 'approach') this.setupApproach();
     else this.setupGroundStart();
@@ -183,10 +203,7 @@ export class Game {
     this.resetFlightState(scenario === 'approach');
     this.mode = 'flying';
     this.hint = {
-      text:
-        scenario === 'approach'
-          ? 'Gear down (G) and flaps 2 (F) before 1,000 ft · keep two white, two red on the PAPI'
-          : 'Press I to start the engines',
+      text: scenario === 'approach' ? APPROACH_HINT : 'Press I to start the engines',
       at: this.clock,
     };
   }
@@ -194,9 +211,9 @@ export class Game {
   /** Menu background: the autopilot flies approaches on a loop. */
   private startAttract(): void {
     this.mode = 'menu';
+    this.showHelp = false;
     const seed = 4242 + Math.floor(Math.random() * 1000);
-    this.windSettings = { headwindKt: 8, gustKt: 3, turbulence: 0.4 };
-    this.wind = new WindField(this.windSettings, seed);
+    this.wind = new WindField({ headwindKt: 8, gustKt: 3, turbulence: 0.4 }, seed);
     this.palette = this.pickPalette(Math.floor(Math.random() * 4));
     this.setupApproach();
     // Join the approach part-way down so there is something to watch at once.
@@ -261,7 +278,7 @@ export class Game {
       this._simRate = 1;
     }
 
-    if (!silent && this.mode !== 'results') {
+    if (!silent && this.mode === 'flying') {
       for (const c of this.callouts.update(this.currView)) {
         this.voice.speak(c.speech, c.urgent);
         this.callout = { text: c.text, at: this.clock };
@@ -341,12 +358,15 @@ export class Game {
     for (const { code, shift } of this.kb.drainPresses()) {
       if (!this.audio.ready) this.audio.init();
       if (code === 'KeyM') {
-        this.audio.setMuted(!this.audio.muted);
-        this.voice.muted = this.audio.muted;
+        this.toggleMute();
         continue;
       }
       if (code === 'Slash' || code === 'F1') {
         this.showHelp = !this.showHelp;
+        continue;
+      }
+      if (this.mode === 'menu' && this.showHelp) {
+        if (code === 'Escape') this.showHelp = false;
         continue;
       }
       if (code === 'Backquote') {
@@ -401,7 +421,17 @@ export class Game {
     const W = this.renderer.width;
     const H = this.renderer.height;
     if (this.mode === 'menu') {
-      this.startFlight(menuCardAt(W, H, px, py) ?? this.menuChoice);
+      if (this.showHelp) {
+        this.showHelp = false;
+        return;
+      }
+      const action = menuActionAt(W, H, px, py);
+      if (action === 'start') this.startFlight(this.menuChoice);
+      if (action === 'light') this.menuKey('KeyL');
+      if (action === 'wind') this.menuKey('KeyV');
+      if (action === 'mute') this.toggleMute();
+      if (action === 'help') this.showHelp = true;
+      if (action === 'approach' || action === 'flight') this.startFlight(action);
       return;
     }
     if (this.mode === 'paused') {
@@ -424,6 +454,7 @@ export class Game {
       const target = replayBarSeekAt(W, viewH, px, py);
       if (target !== null) {
         this.replay.seek(target);
+        this.snapCamera = true;
         this.renderer.resetEffects();
         this.callouts.reset();
       }
@@ -433,11 +464,22 @@ export class Game {
   /** The menu highlight follows the pointer, so it always shows what a click will start. */
   pointerMove(px: number, py: number): void {
     if (this.mode !== 'menu') return;
-    const card = menuCardAt(this.renderer.width, this.renderer.height, px, py);
-    if (card) this.menuChoice = card;
+    const card = menuActionAt(this.renderer.width, this.renderer.height, px, py);
+    this.renderer.canvas.style.cursor = card || this.showHelp ? 'pointer' : 'default';
+    if (!this.showHelp && (card === 'approach' || card === 'flight')) this.menuChoice = card;
+  }
+
+  private toggleMute(): void {
+    this.audio.setMuted(!this.audio.muted);
+    this.voice.muted = this.audio.muted;
   }
 
   private menuKey(code: string): void {
+    if (code === 'KeyL') {
+      this.lightIndex = (this.lightIndex + 1) % LIGHTING.length;
+      this.palette = this.pickPalette(Math.floor(Math.random() * 4));
+    }
+    if (code === 'KeyV') this.windIndex = (this.windIndex + 1) % WINDS.length;
     if (code === 'Digit1' || code === 'Numpad1') this.startFlight('approach');
     else if (code === 'Digit2' || code === 'Numpad2') this.startFlight('flight');
     else if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'KeyW' || code === 'KeyS') {
@@ -480,9 +522,12 @@ export class Game {
       const i = REPLAY_SPEEDS.indexOf(r.speed);
       const j = clamp(i + (code === 'ArrowRight' ? 1 : -1), 0, REPLAY_SPEEDS.length - 1);
       r.speed = REPLAY_SPEEDS[j];
-    } else if (code === 'KeyC') this.replayCam = this.replayCam === 'runway' ? 'follow' : 'runway';
-    else if (code === 'KeyR') {
+    } else if (code === 'KeyC') {
+      this.replayCam = this.replayCam === 'runway' ? 'follow' : 'runway';
+      this.snapCamera = true;
+    } else if (code === 'KeyR') {
       r.restart();
+      this.snapCamera = true;
       this.renderer.resetEffects();
       this.callouts.reset();
     } else if (code === 'Escape' || code === 'Enter') {
@@ -527,7 +572,7 @@ export class Game {
 
   render(frameDt: number, alpha: number): void {
     this.clock += frameDt;
-    this.fps = expApproach(this.fps, 1 / Math.max(frameDt, 1e-3), 0.5, frameDt);
+    if (frameDt > 0) this.fps = expApproach(this.fps, 1 / frameDt, 0.5, frameDt);
 
     if (this.mode === 'results' && this.resultsAt === null) this.resultsAt = this.clock;
     if (this.mode === 'flying' && this.resultsAt !== null && this.clock >= this.resultsAt) this.mode = 'results';
@@ -547,6 +592,7 @@ export class Game {
       }
     } else {
       view = lerpView(this.prevView, this.currView, alpha);
+      simDt *= this.simRate;
       if (this.mode === 'paused') simDt = 0;
     }
 
@@ -563,10 +609,10 @@ export class Game {
     const dest = destinationRunway();
     this.renderer.renderWorld({
       view,
-      time: this.clock,
+      time: view.t,
       dt: simDt,
       palette: this.palette,
-      headwindKt: this.windSettings.headwindKt,
+      headwindKt: this.wind.headwindAt(view.t, 6),
       ghost: this.ghostRender(view),
       camera: this.mode === 'menu' ? 'menu' : this.mode === 'replay' ? this.replayCam : 'follow',
       runwayCamX: dest.threshold + (this.result?.touchdown?.distance ?? 300),
@@ -580,9 +626,11 @@ export class Game {
       drawMenu(ctx, W, H, {
         selected: this.menuChoice,
         best: this.ghost ? { score: this.ghost.score, grade: this.ghost.grade } : null,
-        audioReady: this.audio.ready,
-        time: this.clock,
+        light: LIGHTING[this.lightIndex].label,
+        wind: WINDS[this.windIndex].label,
+        muted: this.audio.muted,
       });
+      if (this.showHelp) drawHelp(ctx, W, H);
       return;
     }
 
@@ -621,11 +669,18 @@ export class Game {
       if (this.hint?.text !== text) this.hint = { text, at: this.clock };
       return;
     }
+    if (v.crashed || this.landing.phase === 'done') {
+      this.hint = null;
+      return;
+    }
     // On the first landing of the session, point out reverse thrust once the mains are down.
     if (v.reverse > 0) this.reverseTaught = true;
     if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
       this.reverseTaught = true;
       this.hint = { text: 'Reverse thrust: pull to idle (X or ↓), then press ↓ again', at: this.clock };
+    }
+    if (this.hint?.text === APPROACH_HINT && ((v.gearDown && v.flapsSelect === 2) || v.radioAlt < 100 * FT || v.t > 9)) {
+      this.hint = null;
     }
     if (!this.hint) return;
     const age = this.clock - this.hint.at;
@@ -695,12 +750,7 @@ export class Game {
     const dest = destinationRunway();
     const aimX = dest.threshold + gameConfig.world.aimingPointM;
     const eye = this.renderer.eyePoint(v);
-    const dist = aimX - eye.x;
     const airborne = !v.legContact.some(Boolean);
-    const gsDev =
-      airborne && v.radioAlt > 150 * FT && dist < 20000
-        ? Math.atan2(eye.y, dist) * RAD - gameConfig.world.glideSlopeDeg
-        : null;
     const stage = Math.ceil(v.flapsPos - 0.05);
     let maxKt = physicsConfig.limits.vmoKt;
     if (v.flapsPos > 0.05) maxKt = Math.min(maxKt, flapParams(stage).maxSpeedKt);
@@ -708,6 +758,7 @@ export class Game {
 
     const distToThreshold = dest.threshold - v.x;
     const papiRelevant = airborne && distToThreshold > 0 && distToThreshold <= 10000;
+    const lights = papiRelevant ? approachLights(eye.x - dest.threshold, eye.y) : null;
     const flashShowing = this.tdFlash !== null && this.clock - this.tdFlash.at < 3.2;
 
     return {
@@ -717,10 +768,9 @@ export class Game {
       maxKt,
       runway: dest,
       distToThreshold,
-      headwindKt: this.windSettings.headwindKt,
-      gustKt: this.windSettings.gustKt,
-      papi: papiRelevant ? papiState(eye.x - dest.threshold, eye.y) : null,
-      gsDevDeg: gsDev,
+      headwindKt: Math.round(-v.windX / KT),
+      papi: lights?.white ?? null,
+      gsDevDeg: lights && v.radioAlt > 50 * FT ? lights.deviationDeg : null,
       simRate: this.simRate,
       warnings: activeWarnings(v),
       callout: !flashShowing && this.callout ? { text: this.callout.text, age: this.clock - this.callout.at } : null,

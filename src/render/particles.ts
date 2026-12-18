@@ -1,6 +1,6 @@
 import type { Camera } from './camera';
 
-type Kind = 'smoke' | 'dust' | 'spark' | 'fire' | 'blackSmoke' | 'debris';
+type Kind = 'mist' | 'smoke' | 'dust' | 'spark' | 'fire' | 'blackSmoke' | 'debris';
 
 interface Particle {
   kind: Kind;
@@ -58,7 +58,7 @@ export class Particles {
     const n = Math.ceil(intensity * 2);
     for (let i = 0; i < n; i++) {
       this.emit(
-        'smoke',
+        'mist',
         x + (Math.random() - 0.3) * 2.5,
         Math.max(0.25, y - Math.random() * 0.4),
         (Math.random() - 0.5) * 4,
@@ -102,7 +102,7 @@ export class Particles {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.size += p.grow * dt;
-      if (p.kind === 'smoke' || p.kind === 'dust' || p.kind === 'blackSmoke') {
+      if (p.kind === 'mist' || p.kind === 'smoke' || p.kind === 'dust' || p.kind === 'blackSmoke') {
         p.vx += (windX - p.vx) * Math.min(1, dt * 0.8);
         p.vy *= 1 - dt * 0.6;
       } else if (p.kind === 'debris' || p.kind === 'spark') {
@@ -127,9 +127,14 @@ export class Particles {
       if (pr.sx < -r || pr.sx > cam.width + r || pr.sy < -r || pr.sy > cam.height + r) continue;
       const t = p.life / p.maxLife;
       switch (p.kind) {
-        case 'smoke':
-          ctx.fillStyle = `rgba(232,232,236,${0.55 * t})`;
+        case 'mist':
+        case 'smoke': {
+          const cloud = ctx.createRadialGradient(pr.sx, pr.sy, 0, pr.sx, pr.sy, r);
+          cloud.addColorStop(0, `rgba(232,232,236,${(p.kind === 'mist' ? 0.12 : 0.44) * t})`);
+          cloud.addColorStop(1, 'rgba(232,232,236,0)');
+          ctx.fillStyle = cloud;
           break;
+        }
         case 'dust':
           ctx.fillStyle = `rgba(150,125,90,${0.5 * t})`;
           break;
