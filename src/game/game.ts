@@ -10,7 +10,7 @@ import { createAircraft, settleOnGround, stepAircraft, type AircraftState, type 
 import { airPathAngle, approachLights } from '../sim/approach';
 import { Autopilot } from '../sim/autopilot';
 import type { SimEvent } from '../sim/events';
-import { gearJams } from '../sim/failures';
+import { rollFailure } from '../sim/failures';
 import { createTrimmedAircraft } from '../sim/trim';
 import { viewFromState, lerpView, type AircraftView } from '../sim/view';
 import { randomWind, WindField } from '../sim/wind';
@@ -41,6 +41,7 @@ export type Scenario = 'approach' | 'flight';
 
 const APPROACH_HINT = 'G  Gear down    ·    F  Flaps 2    ·    Aim for two white and two red lights';
 const JAM_HINT = 'Gear jammed: press E for alternate extension. It is slow, so climb if you are low';
+const FLAP_HINT = 'Flaps jammed: land with what you have, at the higher magenta REF speed';
 const LIGHTING: { id: TimeOfDay | 'random'; label: string }[] = [
   { id: 'golden', label: 'Golden hour' },
   { id: 'dusk', label: 'Dusk' },
@@ -104,6 +105,7 @@ export class Game {
   private hint: { text: string; at: number } | null = null;
   /** Reverse thrust has been used or explained this session. */
   private reverseTaught = false;
+  private flapJamExplained = false;
   private showHelp = false;
   private showDebug = false;
   private snapCamera = true;
@@ -207,7 +209,10 @@ export class Game {
     this.palette = this.pickPalette(seed);
     if (scenario === 'approach') this.setupApproach();
     else this.setupGroundStart();
-    this.sim.gearJammed = gearJams(seed, FAILURES[this.failureIndex].rate);
+    const failure = rollFailure(seed, FAILURES[this.failureIndex].rate);
+    this.sim.gearJammed = failure === 'gear';
+    this.sim.flapsJammed = failure === 'flaps';
+    this.flapJamExplained = false;
     this.autopilot = this.dev.autopilot ? new Autopilot(destinationRunway()) : null;
     this.resetFlightState(scenario === 'approach');
     this.mode = 'flying';
@@ -691,6 +696,10 @@ export class Game {
       return;
     }
     if (this.hint?.text === JAM_HINT) this.hint = null;
+    if (v.flapsStuck && !this.flapJamExplained) {
+      this.flapJamExplained = true;
+      this.hint = { text: FLAP_HINT, at: this.clock };
+    }
     // On the first landing of the session, point out reverse thrust once the mains are down.
     if (v.reverse > 0) this.reverseTaught = true;
     if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
@@ -702,7 +711,7 @@ export class Game {
     }
     if (!this.hint) return;
     const age = this.clock - this.hint.at;
-    if (this.hint.text.startsWith('Reverse') || this.hint.text.startsWith('Cruise')) {
+    if (this.hint.text.startsWith('Reverse') || this.hint.text.startsWith('Cruise') || this.hint.text === FLAP_HINT) {
       if (age > 7 || v.reverse > 0) this.hint = null;
     } else if (this.scenario === 'flight') {
       if (v.engineMode === 'running' && this.hint.text.startsWith('Press I')) {
@@ -731,7 +740,7 @@ export class Game {
       stallWarning: stallWarning && !v.crashed,
       overspeed: v.airspeed > physicsConfig.limits.vmoKt * KT,
       gearMoving: v.gearPos > 0.001 && v.gearPos < 0.999 && !v.gearStuck,
-      flapsMoving: Math.abs(v.flapsPos - v.flapsSelect) > 0.01,
+      flapsMoving: Math.abs(v.flapsPos - v.flapsSelect) > 0.01 && !v.flapsStuck,
       tailScrape: v.tailContact && Math.abs(v.vx) > 2,
       brakes: v.brakes,
       volume: this.mode === 'menu' ? 0.25 : this.mode === 'results' ? 0.6 : 1,
@@ -781,7 +790,7 @@ export class Game {
 
     return {
       view: v,
-      vrefKt: vref(physicsConfig.aero.flaps.length - 1) / KT,
+      vrefKt: vref(v.flapsStuck ? v.flapsPos : physicsConfig.aero.flaps.length - 1) / KT,
       stallKt: stallSpeed(v.flapsPos) / KT,
       maxKt,
       runway: dest,

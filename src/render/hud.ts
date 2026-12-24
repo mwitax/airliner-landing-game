@@ -445,7 +445,7 @@ function systems(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numbe
   });
   const fy = fTop + (v.flapsPos / (stages.length - 1)) * fH;
   roundRect(ctx, fx + 16, fy - 3, 17, 6, 2, Math.abs(v.flapsPos - v.flapsSelect) > 0.01 ? UI.amber : UI.green);
-  const vfe = stages[v.flapsSelect].maxSpeedKt;
+  const vfe = stages[v.flapsStuck ? Math.ceil(v.flapsPos) : v.flapsSelect].maxSpeedKt;
   if (vfe < 900) text(ctx, `VFE ${vfe}`, fx - 4, y + h - 17, 9, UI.dim, 'left', 700);
 
   // Gear.

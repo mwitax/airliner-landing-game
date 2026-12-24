@@ -80,7 +80,7 @@ export class CalloutSystem {
     }
     if (!onGround && ft < 500 && ft > 20 && v.gearPos < 1 && v.vy < 0 && v.airspeed < 190 * KT) {
       warn('gear', 'TOO LOW GEAR', 'too low, gear', 3);
-    } else if (!onGround && ft < 245 && ft > 20 && v.gearPos >= 1 && v.flapsPos < 0.9 && v.vy < 0) {
+    } else if (!onGround && ft < 245 && ft > 20 && v.gearPos >= 1 && v.flapsPos < 0.9 && !v.flapsStuck && v.vy < 0) {
       warn('flaps', 'TOO LOW FLAPS', 'too low, flaps', 3);
     }
     return out;
@@ -104,6 +104,7 @@ export function activeWarnings(v: AircraftView): Warning[] {
     w.push({ text: 'FLAP OVERSPEED', level: 'amber' });
   }
   if (v.gearPos > 0.05 && v.airspeed > physicsConfig.gear.maxExtendedSpeedKt * KT) w.push({ text: 'GEAR OVERSPEED', level: 'amber' });
+  if (v.flapsStuck) w.push({ text: 'FLAPS JAMMED', level: 'amber' });
   if (v.gearStuck) w.push({ text: 'GEAR JAMMED', level: 'red' });
   if (v.tailContact) w.push({ text: 'TAILSTRIKE', level: 'red' });
   if (v.engineMode === 'off' && !onGround) w.push({ text: 'ENGINES OFF', level: 'red' });

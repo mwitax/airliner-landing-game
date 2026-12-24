@@ -27,9 +27,15 @@ bring the power to idle with **X**, then brake with **Space** after touchdown.
 
 ## Failures
 
-With failures on, the landing gear may jam: you select gear down, the gear stays up and
+With failures on, one of these can happen on a flight.
+
+**Gear jam:** you select gear down, the gear stays up and
 **GEAR JAMMED** lights. Press **E** to let it fall under gravity. That takes 25 seconds
 instead of 6 and the gear then stays down, so lower the gear early or climb to buy time.
+
+**Flap jam:** the flaps can retract but not extend, and **FLAPS JAMMED** lights when you select
+more. There is no fix. The magenta REF rises to suit the flaps you have, so land faster and
+leave more runway to stop.
 
 ## Controls
 
