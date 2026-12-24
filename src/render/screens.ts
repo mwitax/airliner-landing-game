@@ -54,6 +54,7 @@ export const CONTROL_LIST: [string, string][] = [
   ['↓ / S', 'Reverse: at idle on the ground, press again'],
   ['F / Shift+F', 'Flaps down / up a stage'],
   ['G', 'Landing gear'],
+  ['E', 'Alternate gear extension (gear lever down)'],
   ['Space / B', 'Wheel brakes'],
   ['I / Shift+I', 'Engine start / shutdown'],
   ['H', 'Best-landing ghost on/off'],
@@ -73,12 +74,13 @@ function controlsTable(ctx: Ctx, x: number, y: number, rowH = 26): void {
 }
 
 export type MenuChoice = 'approach' | 'flight';
-export type MenuAction = MenuChoice | 'start' | 'light' | 'wind' | 'help' | 'mute';
+export type MenuAction = MenuChoice | 'start' | 'light' | 'wind' | 'failures' | 'help' | 'mute';
 export interface MenuState {
   selected: MenuChoice;
   best: { score: number; grade: string } | null;
   light: string;
   wind: string;
+  failures: string;
   muted: boolean;
 }
 
@@ -89,13 +91,14 @@ function menuLayout(W: number, H: number) {
   const portrait = W < H * 0.95;
   const scale = Math.min(portrait ? W / 470 : W / 1120, H / (portrait ? 810 : 610), 1.35);
   const x = portrait ? (W - 408 * scale) / 2 : W * 0.066;
-  const y = portrait ? H - 490 * scale : H * 0.46 - 190 * scale;
+  const y = portrait ? H - 548 * scale : H * 0.46 - 248 * scale;
   const footer = (H - y) / scale - 48;
   const buttons: { id: MenuAction; x: number; y: number; w: number; h: number }[] = [
     { id: 'approach', x: 0, y: 162, w: 408, h: 78 },
     { id: 'flight', x: 0, y: 250, w: 408, h: 78 },
     { id: 'light', x: 0, y: 346, w: 198, h: 48 },
     { id: 'wind', x: 210, y: 346, w: 198, h: 48 },
+    { id: 'failures', x: 0, y: 404, w: 408, h: 48 },
     { id: 'start', x: 0, y: footer - 17, w: 139, h: 34 },
     { id: 'help', x: 158, y: footer - 17, w: 108, h: 34 },
     { id: 'mute', x: 286, y: footer - 17, w: 120, h: 34 },
@@ -110,14 +113,23 @@ export function menuActionAt(W: number, H: number, px: number, py: number): Menu
   return buttons.find(b => u >= b.x && u <= b.x + b.w && v >= b.y && v <= b.y + b.h)?.id ?? null;
 }
 
-function conditionIcon(ctx: Ctx, x: number, y: number, sun: boolean): void {
+function conditionIcon(ctx: Ctx, x: number, y: number, icon: 'light' | 'wind' | 'failures'): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.lineWidth = 1.7;
   ctx.lineCap = 'round';
   ctx.strokeStyle = orange;
   ctx.beginPath();
-  if (sun) {
+  if (icon === 'failures') {
+    ctx.moveTo(0, -9);
+    ctx.lineTo(10, 8);
+    ctx.lineTo(-10, 8);
+    ctx.closePath();
+    ctx.moveTo(0, -3);
+    ctx.lineTo(0, 2);
+    ctx.moveTo(0, 5);
+    ctx.lineTo(0, 5.1);
+  } else if (icon === 'light') {
     ctx.arc(0, 0, 5, 0, Math.PI * 2);
     for (let i = 0; i < 8; i++) {
       ctx.rotate(Math.PI / 4);
@@ -192,11 +204,10 @@ export function drawMenu(ctx: Ctx, W: number, H: number, s: MenuState): void {
     ctx.lineWidth = 1;
     ctx.stroke();
     const fg = selected ? ink : UI.white;
-    if (b.id === 'light' || b.id === 'wind') {
-      const light = b.id === 'light';
-      conditionIcon(ctx, b.x + 24, cy, light);
-      text(ctx, light ? s.light : s.wind, b.x + 46, cy, 14, fg);
-      keyCap(ctx, light ? 'L' : 'V', b.x + b.w - 36, cy);
+    if (b.id === 'light' || b.id === 'wind' || b.id === 'failures') {
+      conditionIcon(ctx, b.x + 24, cy, b.id);
+      text(ctx, s[b.id], b.x + 46, cy, 14, fg);
+      keyCap(ctx, { light: 'L', wind: 'V', failures: 'F' }[b.id], b.x + b.w - 36, cy);
     } else {
       const sc = gameConfig.scenarios[b.id];
       ctx.fillStyle = selected ? 'rgba(31,24,18,0.12)' : 'rgba(200,219,244,0.12)';
@@ -215,7 +226,7 @@ export function drawMenu(ctx: Ctx, W: number, H: number, s: MenuState): void {
       ctx.stroke();
     }
   }
-  if (s.best) text(ctx, `BEST LANDING   ${s.best.score} / 100   ·   ${s.best.grade}`, 3, 422, 12, '#ffcc91', 'left', 700, UI.mono);
+  if (s.best) text(ctx, `BEST LANDING   ${s.best.score} / 100   ·   ${s.best.grade}`, 3, 480, 12, '#ffcc91', 'left', 700, UI.mono);
   ctx.restore();
 }
 

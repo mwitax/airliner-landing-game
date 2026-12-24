@@ -10,6 +10,7 @@ import { createAircraft, settleOnGround, stepAircraft, type AircraftState, type 
 import { airPathAngle, approachLights } from '../sim/approach';
 import { Autopilot } from '../sim/autopilot';
 import type { SimEvent } from '../sim/events';
+import { gearJams } from '../sim/failures';
 import { createTrimmedAircraft } from '../sim/trim';
 import { viewFromState, lerpView, type AircraftView } from '../sim/view';
 import { randomWind, WindField } from '../sim/wind';
@@ -39,6 +40,7 @@ type Mode = 'menu' | 'flying' | 'paused' | 'results' | 'replay';
 export type Scenario = 'approach' | 'flight';
 
 const APPROACH_HINT = 'G  Gear down    ·    F  Flaps 2    ·    Aim for two white and two red lights';
+const JAM_HINT = 'Gear jammed: press E for alternate extension. It is slow, so climb if you are low';
 const LIGHTING: { id: TimeOfDay | 'random'; label: string }[] = [
   { id: 'golden', label: 'Golden hour' },
   { id: 'dusk', label: 'Dusk' },
@@ -50,6 +52,11 @@ const WINDS = [
   { label: 'Calm', settings: { headwindKt: 0, gustKt: 0, turbulence: 0 } },
   { label: 'Breezy', settings: { headwindKt: 10, gustKt: 4, turbulence: 0.4 } },
   { label: 'Gusty', settings: { headwindKt: 15, gustKt: 10, turbulence: 0.84 } },
+];
+const FAILURES = [
+  { label: 'Failures off', rate: 0 },
+  { label: 'Occasional failures', rate: 0.3 },
+  { label: 'Failure every flight', rate: 1 },
 ];
 
 const REPLAY_SPEEDS = [0.25, 0.5, 1, 2];
@@ -70,6 +77,7 @@ export class Game {
 
   private lightIndex = 0;
   private windIndex = 0;
+  private failureIndex = 0;
   private sim!: AircraftState;
   private wind!: WindField;
   private palette: Palette = PALETTES.day;
@@ -199,6 +207,7 @@ export class Game {
     this.palette = this.pickPalette(seed);
     if (scenario === 'approach') this.setupApproach();
     else this.setupGroundStart();
+    this.sim.gearJammed = gearJams(seed, FAILURES[this.failureIndex].rate);
     this.autopilot = this.dev.autopilot ? new Autopilot(destinationRunway()) : null;
     this.resetFlightState(scenario === 'approach');
     this.mode = 'flying';
@@ -239,6 +248,7 @@ export class Game {
       brakes: 1,
       flapsSelect: this.sim.flapsSelect,
       gearDown: true,
+      gearAlternate: false,
       ignition: false,
       cutoff: false,
     };
@@ -429,6 +439,7 @@ export class Game {
       if (action === 'start') this.startFlight(this.menuChoice);
       if (action === 'light') this.menuKey('KeyL');
       if (action === 'wind') this.menuKey('KeyV');
+      if (action === 'failures') this.menuKey('KeyF');
       if (action === 'mute') this.toggleMute();
       if (action === 'help') this.showHelp = true;
       if (action === 'approach' || action === 'flight') this.startFlight(action);
@@ -480,6 +491,7 @@ export class Game {
       this.palette = this.pickPalette(Math.floor(Math.random() * 4));
     }
     if (code === 'KeyV') this.windIndex = (this.windIndex + 1) % WINDS.length;
+    if (code === 'KeyF') this.failureIndex = (this.failureIndex + 1) % FAILURES.length;
     if (code === 'Digit1' || code === 'Numpad1') this.startFlight('approach');
     else if (code === 'Digit2' || code === 'Numpad2') this.startFlight('flight');
     else if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'KeyW' || code === 'KeyS') {
@@ -628,6 +640,7 @@ export class Game {
         best: this.ghost ? { score: this.ghost.score, grade: this.ghost.grade } : null,
         light: LIGHTING[this.lightIndex].label,
         wind: WINDS[this.windIndex].label,
+        failures: FAILURES[this.failureIndex].label,
         muted: this.audio.muted,
       });
       if (this.showHelp) drawHelp(ctx, W, H);
@@ -673,6 +686,11 @@ export class Game {
       this.hint = null;
       return;
     }
+    if (v.gearStuck) {
+      if (this.hint?.text !== JAM_HINT) this.hint = { text: JAM_HINT, at: this.clock };
+      return;
+    }
+    if (this.hint?.text === JAM_HINT) this.hint = null;
     // On the first landing of the session, point out reverse thrust once the mains are down.
     if (v.reverse > 0) this.reverseTaught = true;
     if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
@@ -712,7 +730,7 @@ export class Game {
       onGround: !flying,
       stallWarning: stallWarning && !v.crashed,
       overspeed: v.airspeed > physicsConfig.limits.vmoKt * KT,
-      gearMoving: v.gearPos > 0.001 && v.gearPos < 0.999,
+      gearMoving: v.gearPos > 0.001 && v.gearPos < 0.999 && !v.gearStuck,
       flapsMoving: Math.abs(v.flapsPos - v.flapsSelect) > 0.01,
       tailScrape: v.tailContact && Math.abs(v.vx) > 2,
       brakes: v.brakes,

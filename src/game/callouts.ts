@@ -104,6 +104,7 @@ export function activeWarnings(v: AircraftView): Warning[] {
     w.push({ text: 'FLAP OVERSPEED', level: 'amber' });
   }
   if (v.gearPos > 0.05 && v.airspeed > physicsConfig.gear.maxExtendedSpeedKt * KT) w.push({ text: 'GEAR OVERSPEED', level: 'amber' });
+  if (v.gearStuck) w.push({ text: 'GEAR JAMMED', level: 'red' });
   if (v.tailContact) w.push({ text: 'TAILSTRIKE', level: 'red' });
   if (v.engineMode === 'off' && !onGround) w.push({ text: 'ENGINES OFF', level: 'red' });
   else if (v.engineMode === 'off') w.push({ text: 'ENGINES OFF', level: 'amber' });

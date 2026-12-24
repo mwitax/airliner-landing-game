@@ -30,6 +30,7 @@ export class Autopilot {
       brakes: 0,
       flapsSelect,
       gearDown,
+      gearAlternate: s.gearStuck,
       ignition: false,
       cutoff: false,
     };
