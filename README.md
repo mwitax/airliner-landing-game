@@ -37,6 +37,13 @@ instead of 6 and the gear then stays down, so lower the gear early or climb to b
 more. There is no fix. The magenta REF rises to suit the flaps you have, so land faster and
 leave more runway to stop.
 
+**Engine failure:** one engine stops and its propeller drags. Press **I** to try a relight, which
+works about half the time, or **R** to feather the propeller and remove the drag. On one engine,
+flaps 1 leaves some climb in hand. With full flaps and the gear down there is almost none.
+
+**Engine fire:** press **R** within 60 seconds to shut the engine down and fire the
+extinguisher, or the aircraft is lost. A burnt engine cannot be relit.
+
 ## Controls
 
 | Key | Action |
@@ -47,7 +54,8 @@ leave more runway to stop.
 | G | Landing gear |
 | E | Alternate gear extension, with the gear lever down |
 | Space / B | Wheel brakes |
-| I / Shift+I | Engine start or relight / shutdown |
+| I / Shift+I | Engine start or relight / shutdown, both engines |
+| R | Secure a failed engine: shut down, feather, fire the extinguisher |
 | H | Toggle the best-landing ghost |
 | T | Cycle cruise simulation speed (1× / 2× / 4×, Shift+T for 1×) |
 | + / − / 0 or mouse wheel | Zoom / reset zoom |

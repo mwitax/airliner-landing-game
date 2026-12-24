@@ -57,6 +57,7 @@ export const CONTROL_LIST: [string, string][] = [
   ['E', 'Alternate gear extension (gear lever down)'],
   ['Space / B', 'Wheel brakes'],
   ['I / Shift+I', 'Engine start / shutdown'],
+  ['R', 'Secure a failed engine and fire its extinguisher'],
   ['H', 'Best-landing ghost on/off'],
   ['T', 'Cruise speed 1× / 2× / 4×'],
   ['+ / - / 0', 'Zoom / reset zoom (or mouse wheel)'],

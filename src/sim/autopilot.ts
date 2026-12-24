@@ -1,6 +1,7 @@
 import { gameConfig, type RunwayDef } from '../config/gameConfig';
 import { clamp, DEG, KT } from '../core/math';
 import { vref } from './aero';
+import { needsSecuring } from './engine';
 import type { AircraftState, PilotCommands } from './aircraft';
 
 /**
@@ -34,6 +35,7 @@ export class Autopilot {
       gearAlternate: s.gearStuck,
       ignition: false,
       cutoff: false,
+      engineSecure: s.engines.some(needsSecuring),
     };
 
     if (onGround) {

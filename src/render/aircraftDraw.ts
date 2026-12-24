@@ -44,8 +44,9 @@ export function poseFromView(v: AircraftView): AircraftPose {
     spoilers: v.spoilers,
     legComp: v.legComp,
     wheelAngle: v.wheelAngle,
-    n: v.n,
-    engineRunning: v.engineMode === 'running',
+    // The near side of the aircraft shows engine 2.
+    n: v.engines[1].n,
+    engineRunning: v.engines.some((e) => e.mode === 'running'),
   };
 }
 

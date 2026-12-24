@@ -31,9 +31,10 @@ the task numbers below, e.g. `(2.1-2.3)`.
 
 - [ ] 2.1 Failure framework: seeded, telegraphed failures (warning light, then symptom), not
   instant random punishment. Difficulty setting for failure rate.
-  - Done: seeded roll per flight, menu setting (off, occasional, every flight), warning and prompt. The gear and flap jams use it.
-- [ ] 2.2 Engine failure and fire: single-engine (asymmetric thrust shown as yaw/drag), fire
+  - Done: seeded roll per flight, menu setting (off, occasional, every flight), warning and prompt. Used by the gear, flap and engine failures, one per flight.
+- [x] 2.2 Engine failure and fire: single-engine (asymmetric thrust shown as yaw/drag), fire
   warning, extinguisher, relight attempts.
+  - Yaw cannot show in a side view, so the dead engine's drag stands in for it until it is feathered.
 - [ ] 2.3 Gear faults: gear that will not extend, alternate (gravity) extension, partial gear.
   - Done: jam and alternate extension. Partial gear remains.
 - [x] 2.4 Flap faults: jammed flaps, flapless landing with a higher Vref.

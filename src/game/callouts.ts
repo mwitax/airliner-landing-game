@@ -1,6 +1,7 @@
 import { physicsConfig } from '../config/physicsConfig';
 import { FPM, FT, KT } from '../core/math';
 import { flapParams, stallSpeed } from '../sim/aero';
+import { needsSecuring } from '../sim/engine';
 import type { AircraftView } from '../sim/view';
 
 export interface Callout {
@@ -71,6 +72,8 @@ export class CalloutSystem {
       }
     };
 
+    if (v.engines.some((e) => e.fire !== null)) warn('fire', 'ENGINE FIRE', 'engine fire', 6);
+
     const vsFpm = v.vy / FPM;
     if (!onGround && ft < 2500 && ft > 30) {
       // Simplified GPWS mode 1: the allowed sink rate shrinks close to the ground.
@@ -107,9 +110,11 @@ export function activeWarnings(v: AircraftView): Warning[] {
   if (v.flapsStuck) w.push({ text: 'FLAPS JAMMED', level: 'amber' });
   if (v.gearStuck) w.push({ text: 'GEAR JAMMED', level: 'red' });
   if (v.tailContact) w.push({ text: 'TAILSTRIKE', level: 'red' });
-  if (v.engineMode === 'off' && !onGround) w.push({ text: 'ENGINES OFF', level: 'red' });
-  else if (v.engineMode === 'off') w.push({ text: 'ENGINES OFF', level: 'amber' });
-  if (v.engineMode === 'starting') w.push({ text: 'ENGINE START', level: 'amber' });
+  if (v.engines.every((e) => e.mode === 'off')) w.push({ text: 'ENGINES OFF', level: onGround ? 'amber' : 'red' });
+  v.engines.forEach((e, i) => {
+    if (needsSecuring(e)) w.push({ text: `ENG ${i + 1} ${e.fire !== null ? 'FIRE' : 'OUT'}`, level: 'red' });
+  });
+  if (v.engines.some((e) => e.mode === 'starting')) w.push({ text: 'ENGINE START', level: 'amber' });
   if (!onGround && v.airspeed < stallSpeed(v.flapsPos) * 1.1 && v.airspeed > 20 && !stallWarn) {
     w.push({ text: 'SPEED', level: 'amber' });
   }

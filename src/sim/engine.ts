@@ -8,14 +8,46 @@ const rev = cfg.reverse;
 
 export type EngineMode = 'off' | 'starting' | 'running';
 
+export type EngineFault = 'flameout' | 'damaged' | 'fire';
+
+/** One of the two engines. */
 export interface EngineState {
   mode: EngineMode;
   /** Gas generator speed, fraction of maximum (shown as RPM %). */
   n: number;
+  /** A damaged engine turns but never lights; a burnt one cannot be started at all. */
+  condition: 'ok' | 'damaged' | 'burnt';
+  /** Seconds it has been on fire, or null. */
+  fire: number | null;
+  /** Propeller blades edge-on to the airflow, so a stopped engine adds no drag. */
+  feathered: boolean;
 }
 
 export function createEngine(running: boolean, throttle = 0): EngineState {
-  return { mode: running ? 'running' : 'off', n: running ? targetN(throttle) : 0 };
+  return { mode: running ? 'running' : 'off', n: running ? targetN(throttle) : 0, condition: 'ok', fire: null, feathered: !running };
+}
+
+/** On fire, or dead with its propeller still dragging. */
+export function needsSecuring(e: EngineState): boolean {
+  return e.fire !== null || (e.mode === 'off' && !e.feathered);
+}
+
+/** A propeller being turned by the airflow instead of by its engine. */
+export function isWindmilling(e: EngineState): boolean {
+  return e.mode !== 'running' && !e.feathered;
+}
+
+/** Fail a running engine. A burning engine keeps its power until it is secured. */
+export function failEngine(e: EngineState, fault: EngineFault, events: SimEvent[]): void {
+  if (e.mode !== 'running') return;
+  if (fault === 'fire') {
+    e.fire = 0;
+    e.condition = 'burnt';
+  } else {
+    e.mode = 'off';
+    if (fault === 'damaged') e.condition = 'damaged';
+  }
+  events.push({ type: 'engine', what: 'failed' });
 }
 
 /** Steady-state engine speed for a throttle lever position. */
@@ -39,6 +71,8 @@ function spoolTau(n: number, up: boolean): number {
 export interface EngineCommands {
   ignition: boolean;
   cutoff: boolean;
+  /** Shut down and feather any engine that needs it, and put out its fire. */
+  engineSecure: boolean;
 }
 
 export function stepEngine(
@@ -52,14 +86,23 @@ export function stepEngine(
 ): void {
   if (cmd.cutoff && e.mode !== 'off') {
     e.mode = 'off';
+    e.feathered = true;
     events.push({ type: 'engine', what: 'shutdown' });
   }
-  if (cmd.ignition && e.mode === 'off') {
+  if (cmd.engineSecure && needsSecuring(e)) {
+    e.mode = 'off';
+    e.feathered = true;
+    e.fire = null;
+    events.push({ type: 'engine', what: 'shutdown' });
+  }
+  if (e.fire !== null) e.fire += dt;
+  if (cmd.ignition && e.mode === 'off' && e.condition !== 'burnt') {
     e.mode = 'starting';
+    e.feathered = false;
     events.push({ type: 'engine', what: 'starter' });
   }
 
-  const windmill = Math.min(cfg.windmillMax, Math.max(0, airspeed) * cfg.windmillPerMs);
+  const windmill = e.feathered ? 0 : Math.min(cfg.windmillMax, Math.max(0, airspeed) * cfg.windmillPerMs);
 
   switch (e.mode) {
     case 'off':
@@ -68,9 +111,11 @@ export function stepEngine(
     case 'starting': {
       const target = Math.max(cfg.starterN, windmill);
       e.n = expApproach(e.n, target, cfg.starterTime, dt);
-      if (e.n >= cfg.lightoffN) {
-        e.mode = 'running';
-        events.push({ type: 'engine', what: 'lightoff' });
+      // Fuel lights in a band around starter speed, so an engine still running down has to slow first.
+      if (e.n >= cfg.lightoffN && e.n <= target * 1.1) {
+        const lit = e.condition === 'ok';
+        e.mode = lit ? 'running' : 'off';
+        events.push({ type: 'engine', what: lit ? 'lightoff' : 'failed' });
       }
       break;
     }
@@ -83,7 +128,7 @@ export function stepEngine(
 }
 
 /** Fraction of maximum thrust the engine is producing (0..1), before airspeed lapse. */
-export function thrustFraction(e: EngineState, onGround = false): number {
+export function thrustFraction(e: Pick<EngineState, 'mode' | 'n'>, onGround = false): number {
   if (e.mode !== 'running') return 0;
   const idleFrac = onGround ? cfg.groundIdleThrustFraction : cfg.idleThrustFraction;
   if (e.n < cfg.idleN) return idleFrac * clamp(e.n / cfg.idleN, 0, 1) ** 2;
@@ -92,11 +137,11 @@ export function thrustFraction(e: EngineState, onGround = false): number {
 }
 
 /**
- * Net propeller thrust, N. `reverser` is the blade position, 0 in forward pitch
+ * Net propeller thrust with both engines in this state, N. `reverser` is the blade position, 0 in forward pitch
  * and 1 in full reverse pitch; the thrust is negative once reverse wins.
  */
 export function engineThrust(
-  e: EngineState,
+  e: Pick<EngineState, 'mode' | 'n'>,
   airspeed: number,
   altitude: number,
   reverser = 0,

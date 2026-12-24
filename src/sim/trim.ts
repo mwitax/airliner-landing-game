@@ -1,6 +1,6 @@
 import { physicsConfig } from '../config/physicsConfig';
 import { aeroCoefficients, airDensity, flapParams } from './aero';
-import { steadyThrust, targetN } from './engine';
+import { steadyThrust } from './engine';
 import { createAircraft, type AircraftState } from './aircraft';
 import type { WindSample } from './wind';
 
@@ -86,7 +86,6 @@ export function createTrimmedAircraft(opts: {
     gearDown: opts.gearDown,
     engineRunning: true,
   });
-  s.engine.n = targetN(trim.throttle);
   s.airspeed = opts.airspeed;
   s.alpha = trim.alpha;
   s.gamma = opts.gamma;
