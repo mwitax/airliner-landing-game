@@ -10,7 +10,6 @@ import { createAircraft, settleOnGround, stepAircraft, type AircraftState, type 
 import { airPathAngle, approachLights } from '../sim/approach';
 import { Autopilot } from '../sim/autopilot';
 import type { SimEvent } from '../sim/events';
-import { needsSecuring } from '../sim/engine';
 import { rollEngineFailure, rollFailure } from '../sim/failures';
 import { createTrimmedAircraft } from '../sim/trim';
 import { viewFromState, lerpView, type AircraftView } from '../sim/view';
@@ -19,6 +18,7 @@ import { drawHud, hudScale, UI, type HudData } from '../render/hud';
 import { PALETTES, type Palette } from '../render/palette';
 import type { GhostRender, Renderer } from '../render/renderer';
 import {
+  drawChecklist,
   drawCornerHelp,
   drawHelp,
   drawHint,
@@ -33,6 +33,7 @@ import {
   drawTouchdownFlash,
 } from '../render/screens';
 import { activeWarnings, CalloutSystem } from './callouts';
+import { buildChecklist, checklistNeeded, landingFlaps, type ChecklistId } from './checklist';
 import type { LandingResult } from './grading';
 import { LandingMonitor } from './landing';
 import { FlightRecorder, ghostFromFrames, ghostPoseAt, loadGhost, ReplayPlayer, saveGhost, type GhostData } from './replay';
@@ -41,13 +42,6 @@ type Mode = 'menu' | 'flying' | 'paused' | 'results' | 'replay';
 export type Scenario = 'approach' | 'flight';
 
 const APPROACH_HINT = 'G  Gear down    ·    F  Flaps 2    ·    Aim for two white and two red lights';
-/** Prompts that stay up until the pilot deals with the failure. */
-const FAILURE_HINTS = {
-  fire: 'Engine fire: press R to shut it down and fire the extinguisher',
-  engineOut: 'Engine out: press I to try a relight, or R to feather it and cut the drag',
-  gear: 'Gear jammed: press E for alternate extension. It is slow, so climb if you are low',
-};
-const FLAP_HINT = 'Flaps jammed: land with what you have, at the higher magenta REF speed';
 const LIGHTING: { id: TimeOfDay | 'random'; label: string }[] = [
   { id: 'golden', label: 'Golden hour' },
   { id: 'dusk', label: 'Dusk' },
@@ -111,7 +105,8 @@ export class Game {
   private hint: { text: string; at: number } | null = null;
   /** Reverse thrust has been used or explained this session. */
   private reverseTaught = false;
-  private flapJamExplained = false;
+  /** Stays open after the failure is handled, so the remaining items can be worked through. */
+  private checklist: ChecklistId | null = null;
   private showHelp = false;
   private showDebug = false;
   private snapCamera = true;
@@ -194,6 +189,7 @@ export class Game {
     this.tdFlash = null;
     this.callout = null;
     this.replay = null;
+    this.checklist = null;
     this.prevView = viewFromState(this.sim);
     this.currView = this.prevView;
     this.lastAirspeed = this.sim.airspeed;
@@ -219,7 +215,6 @@ export class Game {
     this.sim.gearJammed = failure === 'gear';
     this.sim.flapsJammed = failure === 'flaps';
     this.sim.engineFailure = rollEngineFailure(seed, failure);
-    this.flapJamExplained = false;
     this.autopilot = this.dev.autopilot ? new Autopilot(destinationRunway()) : null;
     this.resetFlightState(scenario === 'approach');
     this.mode = 'flying';
@@ -667,6 +662,9 @@ export class Game {
     const viewH = H - UI.panelHeight * scale;
     if (this.tdFlash && this.mode === 'flying') drawTouchdownFlash(ctx, W, viewH, this.tdFlash, this.clock - this.tdFlash.at);
     if (this.hint && this.mode === 'flying') drawHint(ctx, W, viewH, this.hint.text, this.clock - this.hint.at);
+    if (this.checklist && (this.mode === 'flying' || this.mode === 'paused') && !view.crashed) {
+      drawChecklist(ctx, scale, buildChecklist(this.checklist, view));
+    }
     if (this.mode === 'flying') drawCornerHelp(ctx, W);
     if (this.mode === 'replay' && this.replay) {
       drawReplayBar(ctx, W, viewH, {
@@ -701,22 +699,9 @@ export class Game {
       this.hint = null;
       return;
     }
-    const failureHint = v.engines.some((e) => e.fire !== null)
-      ? FAILURE_HINTS.fire
-      : v.engines.some(needsSecuring)
-        ? FAILURE_HINTS.engineOut
-        : v.gearStuck
-          ? FAILURE_HINTS.gear
-          : null;
-    if (failureHint) {
-      if (this.hint?.text !== failureHint) this.hint = { text: failureHint, at: this.clock };
-      return;
-    }
-    if (this.hint && Object.values(FAILURE_HINTS).includes(this.hint.text)) this.hint = null;
-    if (v.flapsStuck && !this.flapJamExplained) {
-      this.flapJamExplained = true;
-      this.hint = { text: FLAP_HINT, at: this.clock };
-    }
+    this.checklist = checklistNeeded(v) ?? this.checklist;
+    // The checklist replaces the normal approach prompt, which asks for flaps 2.
+    if (this.checklist && this.hint?.text === APPROACH_HINT) this.hint = null;
     // On the first landing of the session, point out reverse thrust once the mains are down.
     if (v.reverse > 0) this.reverseTaught = true;
     if (!this.reverseTaught && v.legContact[0] && this.landing.phase === 'landing' && v.vx > 40 * KT) {
@@ -728,7 +713,7 @@ export class Game {
     }
     if (!this.hint) return;
     const age = this.clock - this.hint.at;
-    if (this.hint.text.startsWith('Reverse') || this.hint.text.startsWith('Cruise') || this.hint.text === FLAP_HINT) {
+    if (this.hint.text.startsWith('Reverse') || this.hint.text.startsWith('Cruise')) {
       if (age > 7 || v.reverse > 0) this.hint = null;
     } else if (this.scenario === 'flight') {
       if (v.engines.some((e) => e.mode === 'running') && this.hint.text.startsWith('Press I')) {
@@ -807,7 +792,7 @@ export class Game {
 
     return {
       view: v,
-      vrefKt: vref(v.flapsStuck ? v.flapsPos : physicsConfig.aero.flaps.length - 1) / KT,
+      vrefKt: vref(landingFlaps(v)) / KT,
       stallKt: stallSpeed(v.flapsPos) / KT,
       maxKt,
       runway: dest,

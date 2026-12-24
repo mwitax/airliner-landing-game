@@ -21,10 +21,12 @@ export interface EngineState {
   fire: number | null;
   /** Propeller blades edge-on to the airflow, so a stopped engine adds no drag. */
   feathered: boolean;
+  /** A start has been attempted since it last failed. */
+  relightTried: boolean;
 }
 
 export function createEngine(running: boolean, throttle = 0): EngineState {
-  return { mode: running ? 'running' : 'off', n: running ? targetN(throttle) : 0, condition: 'ok', fire: null, feathered: !running };
+  return { mode: running ? 'running' : 'off', n: running ? targetN(throttle) : 0, condition: 'ok', fire: null, feathered: !running, relightTried: false };
 }
 
 /** On fire, or dead with its propeller still dragging. */
@@ -40,6 +42,7 @@ export function isWindmilling(e: EngineState): boolean {
 /** Fail a running engine. A burning engine keeps its power until it is secured. */
 export function failEngine(e: EngineState, fault: EngineFault, events: SimEvent[]): void {
   if (e.mode !== 'running') return;
+  e.relightTried = false;
   if (fault === 'fire') {
     e.fire = 0;
     e.condition = 'burnt';
@@ -99,6 +102,7 @@ export function stepEngine(
   if (cmd.ignition && e.mode === 'off' && e.condition !== 'burnt') {
     e.mode = 'starting';
     e.feathered = false;
+    e.relightTried = true;
     events.push({ type: 'engine', what: 'starter' });
   }
 

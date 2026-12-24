@@ -27,7 +27,8 @@ bring the power to idle with **X**, then brake with **Space** after touchdown.
 
 ## Failures
 
-With failures on, one of these can happen on a flight.
+With failures on, one of these can happen on a flight. A checklist opens at the top left and
+ticks off each item as you do it.
 
 **Gear jam:** you select gear down, the gear stays up and
 **GEAR JAMMED** lights. Press **E** to let it fall under gravity. That takes 25 seconds

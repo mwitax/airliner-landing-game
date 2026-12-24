@@ -1,4 +1,5 @@
 import { gameConfig } from '../config/gameConfig';
+import type { Checklist } from '../game/checklist';
 import type { LandingResult } from '../game/grading';
 import { UI } from './hud';
 
@@ -245,6 +246,33 @@ export function drawHelp(ctx: Ctx, W: number, H: number): void {
   text(ctx, 'CONTROLS', x + 24, y + 28, 12, UI.cyan, 'left', 800);
   text(ctx, '/ to close', x + w - 24, y + 28, 11, UI.dim, 'right', 600);
   controlsTable(ctx, x + 24, y + 62);
+  ctx.restore();
+}
+
+/** Electronic checklist, top left. Completed items turn green with a tick. */
+export function drawChecklist(ctx: Ctx, scale: number, c: Checklist): void {
+  const complete = c.items.every((i) => i.done);
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.translate(18, 70);
+  panel(ctx, 0, 0, 270, 44 + c.items.length * 24);
+  text(ctx, c.title, 16, 21, 13, complete ? UI.green : UI.amber, 'left', 800);
+  if (complete) text(ctx, 'COMPLETE', 254, 21, 11, UI.green, 'right', 800);
+  c.items.forEach((item, i) => {
+    const y = 48 + i * 24;
+    const color = item.done ? UI.green : UI.text;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(16, y - 7, 14, 14, 3);
+    if (item.done) {
+      ctx.moveTo(19, y);
+      ctx.lineTo(22, y + 3.5);
+      ctx.lineTo(27, y - 3.5);
+    }
+    ctx.stroke();
+    text(ctx, item.text, 40, y, 12.5, color);
+  });
   ctx.restore();
 }
 
