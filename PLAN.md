@@ -38,7 +38,7 @@ the task numbers below, e.g. `(2.1-2.3)`.
 - [ ] 2.3 Gear faults: gear that will not extend, alternate (gravity) extension, partial gear.
   - Done: jam and alternate extension. Partial gear remains.
 - [x] 2.4 Flap faults: jammed flaps, flapless landing with a higher Vref.
-- [ ] 2.5 Electronic checklist panel: items per failure, the player works through them.
+- [x] 2.5 Electronic checklist panel: items per failure, the player works through them.
 - [ ] 2.6 Decisions and combinations: divert or continue, failures combined with crosswind,
   gusts or night.
 

@@ -30,6 +30,7 @@ export interface AircraftView {
   gearDown: boolean;
   gearPos: number;
   gearStuck: boolean;
+  gearAlternate: boolean;
   spoilers: number;
   brakes: number;
   legComp: number[];
@@ -71,6 +72,7 @@ export function viewFromState(s: AircraftState): AircraftView {
     gearDown: s.gearDown,
     gearPos: s.gearPos,
     gearStuck: s.gearStuck,
+    gearAlternate: s.gearAlternate,
     spoilers: s.spoilers,
     brakes: s.brakes,
     legComp: s.legs.map((l) => l.compression),
