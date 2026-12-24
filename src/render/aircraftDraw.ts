@@ -62,8 +62,8 @@ interface DrawOptions {
 function fuselagePath(ctx: Ctx): void {
   ctx.beginPath();
   ctx.moveTo(13.7, -0.25);
-  ctx.quadraticCurveTo(13.75, 0.6, 12.3, 0.95);
-  ctx.quadraticCurveTo(11.6, 1.32, 10.4, 1.35);
+  ctx.quadraticCurveTo(13.88, 0.35, 12.42, 0.62);
+  ctx.quadraticCurveTo(11.6, 1.36, 10.4, 1.35);
   ctx.lineTo(-7.8, 1.35);
   ctx.quadraticCurveTo(-11.5, 1.32, -13.7, 1.0);
   ctx.lineTo(-14.1, 0.72);
@@ -171,7 +171,11 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
 
   // Vertical fin with the livery.
   finPath(ctx);
-  ctx.fillStyle = LIVERY.navy;
+  const fin = ctx.createLinearGradient(-14, 2, -10, 4);
+  fin.addColorStop(0, '#0b172c');
+  fin.addColorStop(0.68, '#234267');
+  fin.addColorStop(1, '#6983a1');
+  ctx.fillStyle = fin;
   ctx.fill();
   ctx.save();
   finPath(ctx);
@@ -183,6 +187,16 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
   ctx.lineTo(-14.2, 4.3);
   ctx.quadraticCurveTo(-11.2, 3.9, -8.4, 1.2);
   ctx.fill();
+  ctx.fillStyle = '#ffb056';
+  ctx.beginPath();
+  ctx.moveTo(-14.1, 3.38);
+  ctx.lineTo(-14.1, 3.06);
+  ctx.quadraticCurveTo(-11.2, 3, -9, 1.2);
+  ctx.quadraticCurveTo(-11.5, 3.2, -14.1, 3.38);
+  ctx.fill();
+  ctx.transform(1, 0, 0.22, 1, -1.04, 0);
+  ctx.fillStyle = '#fffaf1';
+  for (let i = 0; i < 3; i++) ctx.fillRect(-13.48 + i * 0.43, 4.45, 0.27, 1.28);
   ctx.restore();
   ctx.strokeStyle = 'rgba(0,0,0,0.25)';
   ctx.lineWidth = 0.05;
@@ -214,14 +228,35 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
   // Fuselage.
   fuselagePath(ctx);
   const body = ctx.createLinearGradient(0, 1.4, 0, -1.4);
-  body.addColorStop(0, '#ffffff');
-  body.addColorStop(0.55, LIVERY.body);
-  body.addColorStop(1, LIVERY.belly);
+  const twilight = opt.lights > 0.8;
+  const warm = opt.lights > 0.3;
+  body.addColorStop(0, warm ? '#ffe0b4' : '#e9f2ff');
+  body.addColorStop(0.1, twilight ? '#d5b5bd' : '#ffffff');
+  body.addColorStop(0.34, twilight ? '#a09bb1' : '#e1e8f1');
+  body.addColorStop(0.5, twilight ? '#75748b' : '#c8d1de');
+  body.addColorStop(0.77, twilight ? '#424159' : '#8491a4');
+  body.addColorStop(0.94, twilight ? '#282939' : '#566076');
+  body.addColorStop(1, warm ? '#c69880' : '#889aab');
   ctx.fillStyle = body;
   ctx.fill();
   ctx.save();
   fuselagePath(ctx);
   ctx.clip();
+  // Panel joints, wing shadow and a high reflection along the cabin roof.
+  ctx.fillStyle = 'rgba(26,43,62,0.11)';
+  for (let x = -12; x <= 13; x += 1.6) ctx.fillRect(x, -1.5, 0.025, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(-13, 1.04, 24, 0.07);
+  const shade = ctx.createLinearGradient(0, 1.25, 0, -0.6);
+  shade.addColorStop(0, 'rgba(13,25,50,0.55)');
+  shade.addColorStop(1, 'rgba(13,25,50,0)');
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.moveTo(-2.4, 1.4);
+  ctx.lineTo(4, 1.4);
+  ctx.lineTo(1.2, -0.6);
+  ctx.lineTo(-4.8, -0.6);
+  ctx.fill();
   ctx.fillStyle = LIVERY.navy;
   ctx.fillRect(-15, -0.42, 30, 0.2);
   ctx.fillStyle = LIVERY.accent;
@@ -233,27 +268,71 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
   ctx.stroke();
 
   // Windows, doors, cockpit glazing.
-  ctx.fillStyle = LIVERY.window;
-  for (let x = -6.2; x < 8.6; x += 0.82) {
-    if (x > -7.0 && x < -6.0) continue;
+  const glass = ctx.createLinearGradient(0, 0.65, 0, 0.12);
+  glass.addColorStop(0, '#5882a5');
+  glass.addColorStop(0.42, LIVERY.window);
+  glass.addColorStop(1, twilight ? '#ffd896' : '#0e1625');
+  ctx.lineWidth = 0.045;
+  ctx.strokeStyle = 'rgba(249,252,255,0.64)';
+  ctx.fillStyle = glass;
+  for (let x = -5.9; x < 8.6; x += 0.82) {
     ctx.beginPath();
-    ctx.roundRect(x, 0.22, 0.36, 0.42, 0.12);
+    ctx.roundRect(x, 0.11, 0.35, 0.48, 0.14);
+    ctx.stroke();
     ctx.fill();
   }
+  for (const x of [-7.38, 9.05]) {
+    ctx.strokeStyle = 'rgba(30,40,55,0.55)';
+    ctx.beginPath();
+    ctx.roundRect(x, -1.03, 0.84, 1.86, 0.14);
+    ctx.stroke();
+    ctx.fillStyle = glass;
+    ctx.fillRect(x + 0.28, 0.2, 0.28, 0.31);
+    ctx.fillRect(x + 0.12, -0.06, 0.22, 0.06);
+    ctx.fillStyle = LIVERY.accent;
+    ctx.fillRect(x + 0.28, 0.87, 0.28, 0.07);
+  }
+  const windshield = ctx.createLinearGradient(0, 1.18, 0, 0.42);
+  windshield.addColorStop(0, '#88adc4');
+  windshield.addColorStop(0.58, '#203653');
+  windshield.addColorStop(1, '#0c1729');
+  ctx.fillStyle = windshield;
   ctx.beginPath();
-  ctx.moveTo(11.05, 0.55);
-  ctx.lineTo(12.55, 0.55);
-  ctx.lineTo(12.05, 1.02);
-  ctx.lineTo(11.05, 1.12);
+  ctx.moveTo(10.65, 0.51);
+  ctx.lineTo(12.48, 0.51);
+  ctx.lineTo(11.72, 0.99);
+  ctx.lineTo(10.69, 1.11);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(30,40,55,0.45)';
-  ctx.lineWidth = 0.04;
-  ctx.strokeRect(9.0, -0.95, 0.75, 1.75);
-  ctx.strokeRect(-7.25, -0.95, 0.75, 1.75);
+  ctx.strokeStyle = LIVERY.body;
+  ctx.lineWidth = 0.065;
+  ctx.beginPath();
+  ctx.moveTo(11.49, 1.09);
+  ctx.lineTo(11.6, 0.5);
+  ctx.stroke();
+  ctx.fillStyle = LIVERY.navy;
+  ctx.save();
+  ctx.translate(-9.98, 0.22);
+  ctx.scale(0.01, -0.01);
+  ctx.font = 'bold 36px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('FL-072', 0, 0);
+  ctx.restore();
+  ctx.fillStyle = LIVERY.metal;
+  for (const x of [-5.1, 6.2]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 0.18, 1.33);
+    ctx.lineTo(x - 0.31, 1.73);
+    ctx.lineTo(x + 0.08, 1.33);
+    ctx.fill();
+  }
 
   // Main gear sponson.
-  ctx.fillStyle = LIVERY.belly;
+  const fairing = ctx.createLinearGradient(0, -0.85, 0, -1.6);
+  fairing.addColorStop(0, LIVERY.belly);
+  fairing.addColorStop(1, '#363e51');
+  ctx.fillStyle = fairing;
   ctx.beginPath();
   ctx.moveTo(-3.4, -0.85);
   ctx.quadraticCurveTo(-3.2, -1.6, -2.0, -1.6);
@@ -301,7 +380,13 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
   }
 
   // Engine nacelle (near side).
-  ctx.fillStyle = LIVERY.body;
+  const nacelle = ctx.createLinearGradient(0, 1.92, 0, 0.5);
+  nacelle.addColorStop(0, warm ? '#ffdfa4' : '#d8e3ef');
+  nacelle.addColorStop(0.16, LIVERY.body);
+  nacelle.addColorStop(0.45, '#b7c5d5');
+  nacelle.addColorStop(0.8, '#53647f');
+  nacelle.addColorStop(1, '#202537');
+  ctx.fillStyle = nacelle;
   ctx.beginPath();
   ctx.moveTo(4.25, 1.75);
   ctx.quadraticCurveTo(3.4, 1.95, 1.5, 1.85);
@@ -313,11 +398,20 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
   ctx.strokeStyle = 'rgba(20,30,45,0.3)';
   ctx.lineWidth = 0.04;
   ctx.stroke();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(27,39,58,0.38)';
+  for (const x of [-0.92, 0.2, 2.2, 3.68]) ctx.fillRect(x, 0.4, 0.04, 1.6);
+  ctx.fillStyle = LIVERY.navy;
+  ctx.fillRect(-2.4, 1.17, 6.6, 0.14);
+  ctx.fillStyle = LIVERY.accent;
+  ctx.fillRect(-2.4, 1.08, 6.6, 0.075);
+  ctx.restore();
   ctx.fillStyle = '#2a2f37';
   ctx.beginPath();
   ctx.ellipse(3.95, 0.74, 0.32, 0.12, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillRect(-0.9, 0.75, 0.5, 0.16);
+  ctx.fillRect(-1.25, 0.81, 0.77, 0.2);
   ctx.fillStyle = LIVERY.accent;
   ctx.beginPath();
   ctx.moveTo(4.3, 0.85);
@@ -374,21 +468,23 @@ export function drawAircraft(ctx: Ctx, cam: Camera, pose: AircraftPose, opt: Dra
     if (beaconOn && pose.engineRunning) lamp(ctx, 0.3, 1.82, 0.8, 'rgba(255,40,30,0.9)');
     if (beaconOn && pose.engineRunning) lamp(ctx, -2.0, -1.62, 0.7, 'rgba(255,40,30,0.9)');
     if (strobeOn && pose.engineRunning) lamp(ctx, -13.95, 6.6, 1.6, 'rgba(255,255,255,0.95)');
-    lamp(ctx, -14.1, 0.72, 0.5, 'rgba(255,255,255,0.7)');
-    if (pose.gearPos > 0.98) {
-      const beam = ctx.createLinearGradient(10.8, -1.1, 70, -4);
-      beam.addColorStop(0, `rgba(255,248,220,${0.35 + 0.4 * opt.lights})`);
-      beam.addColorStop(1, 'rgba(255,248,220,0)');
+    if (pose.engineRunning) lamp(ctx, -14.1, 0.72, 0.5, 'rgba(255,255,255,0.7)');
+    if (pose.gearPos > 0.98 && pose.engineRunning) {
+      // Feather the edges of the beam and let it dissipate in daylight.
+      ctx.save();
+      ctx.translate(10.8, -1);
+      ctx.rotate(-0.058);
+      ctx.scale(1, 0.09);
+      const beam = ctx.createRadialGradient(0, 0, 0, 35, 0, 32);
+      beam.addColorStop(0, 'rgba(255,242,198,0.72)');
+      beam.addColorStop(0.45, 'rgba(255,242,198,0.18)');
+      beam.addColorStop(1, 'rgba(255,242,198,0)');
       ctx.fillStyle = beam;
-      ctx.beginPath();
-      ctx.moveTo(10.8, -1.0);
-      ctx.lineTo(70, 2.5);
-      ctx.lineTo(70, -9);
-      ctx.closePath();
-      ctx.globalAlpha = 0.25 + 0.6 * opt.lights;
-      ctx.fill();
+      ctx.globalAlpha = opt.lights * 0.72;
+      ctx.fillRect(0, -32, 67, 64);
+      ctx.restore();
       ctx.globalAlpha = 1;
-      lamp(ctx, 10.8, -1.0, 0.9, 'rgba(255,250,230,0.95)');
+      lamp(ctx, 10.8, -1.0, 0.55, 'rgba(255,250,230,0.95)');
     }
     ctx.globalCompositeOperation = 'source-over';
   }

@@ -202,11 +202,11 @@ export class AudioEngine {
 
     for (const [i, e] of this.engines.entries()) {
       const detune = i === 0 ? 1 : 1.006;
-      this.set(e.drone.frequency, (24 + 100 * n) * detune, 0.15);
+      this.set(e.drone.frequency, (34 + 76 * n) * detune, 0.15);
       this.set(e.droneFilter.frequency, 220 + 1700 * thr + 500 * n, 0.15);
       this.set(e.droneGain.gain, vol * 0.16 * Math.pow(n, 1.3), 0.15);
-      this.set(e.whine.frequency, (500 + 4300 * n) * detune, 0.2);
-      this.set(e.whineGain.gain, vol * (n > 0.03 ? 0.006 + 0.016 * n : 0), 0.2);
+      this.set(e.whine.frequency, (420 + 2000 * n) * detune, 0.2);
+      this.set(e.whineGain.gain, vol * (n > 0.03 ? 0.004 + 0.01 * n : 0), 0.2);
     }
     // Reversed blades churn the air: a louder, brighter roar for the same power.
     this.set(this.roarFilter.frequency, 160 + 750 * thr + 400 * rev, 0.15);

@@ -56,7 +56,7 @@ export class Controls {
     const authority = kb.shift ? C.fineFactor : 1;
     const target = ((up ? 1 : 0) - (down ? 1 : 0)) * authority;
     const towardCentre = Math.abs(target) < Math.abs(this.stick) || target * this.stick < 0;
-    this.stick = approach(this.stick, target, towardCentre ? C.stickReturnRate : C.stickRiseRate, dt);
+    this.stick = approach(this.stick, target, towardCentre ? C.stickReturnRate : C.stickRiseRate * authority, dt);
 
     const more = kb.isDown(...KEYS.throttleUp);
     const less = kb.isDown(...KEYS.throttleDown);

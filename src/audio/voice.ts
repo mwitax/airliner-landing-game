@@ -35,8 +35,8 @@ export class GpwsVoice {
     if (urgent || this.synth.pending || this.synth.speaking) this.synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.voice = this.voice;
-    u.rate = 1.25;
-    u.pitch = 0.55;
+    u.rate = 1.15;
+    u.pitch = 0.85;
     u.volume = 1;
     this.synth.speak(u);
   }

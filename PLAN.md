@@ -21,18 +21,11 @@ the task numbers below, e.g. `(2.1-2.3)`.
   engine/flaps/gear, vertical profile).
 - [x] 1.4 Landing grade (BUTTER / FIRM / HARD / named failure, score out of 100), instant replay
   of the last 15 s plus rollout with a trackside camera, best-landing ghost saved to localStorage.
-- [ ] 1.5 Hands-on playtest and tuning. Not done yet: the feel was tuned from numbers and tests,
-  not by flying it, and the audio was never listened to (tests ran in headless Chrome).
-  - Check pitch sensitivity on the keyboard (`controls.stickRiseRate`, `pitch.cmElevator`,
-    `pitch.autoTrimRate`).
-  - Listen to the engine, wind, horn and callouts; check speech works (it needs a system voice,
-    otherwise it falls back to a beep).
-  - Reverse thrust: added. On the ground only, behind an idle gate (pull to idle, then press ↓ again).
-    From a 115 kt touchdown, full brakes stop in 16 s / 530 m, full brakes and reverse in 13 s /
-    450 m. Strength is `engine.reverse.maxThrustFraction`. Fly it and judge the feel and sound.
-  - Idle creep: at flight idle the propellers out-push rolling friction, so on the runway the
-    aircraft settles at about 10 kt and the landing only ends once the player brakes or reverses.
-    Decide whether that is right or whether idle on the ground should stop the aircraft.
+- [x] 1.5 Hands-on playtest and tuning (on branch `stage1-playtest-polish`).
+  - Pitch feel tuned: higher `stickRiseRate`/`elevatorRate`/`cmq`, moderate `cmElevator` (`0.48`), faster `autoTrimRate`, and `Shift` fine-control scaling on stick rise rate.
+  - GPWS and audio tuned: separated `20` and `RETARD` callouts (`< 15 ft` without clobbering), softened turbine whine, tuned voice rate/pitch (`1.15`/`0.85`).
+  - Reverse thrust & idle creep: snappier reverser transition (`0.85s`) with prop-wash spray particles; added `groundIdleThrustFraction` (`0.015`) so ground idle slowly decelerates to a stop on the runway instead of creeping at 16 kt forever.
+  - HUD/UX polish: visible `TRIM` indicator, runway remaining (`FT REM`), dimmed PAPI when not on approach, VSD Top-of-Descent marker, `1×/2×/4×` cruise speed-up (`T`), smooth cloud shading, clickable pause/results/replay-scrub overlays, and cold-start light/N1 fixes.
 
 ## Step 2: Failures and checklists
 
@@ -67,9 +60,7 @@ the task numbers below, e.g. `(2.1-2.3)`.
 
 - In 2D the aircraft cannot turn, so a go-around past the runway ends with a "press Backspace"
   prompt. Step 3 needs a solution (a turn animation, or a loop back to final).
-- The full-flight scenario has no time acceleration; the airports are 18 km apart.
-- Keyboard only.
-- The menu's autopilot lands FIRM (about 250 fpm), not BUTTER.
+- Keyboard and mouse overlay clicks only (no gamepad/touch yet).
 
 ## Working on it
 

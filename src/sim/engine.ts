@@ -83,25 +83,33 @@ export function stepEngine(
 }
 
 /** Fraction of maximum thrust the engine is producing (0..1), before airspeed lapse. */
-export function thrustFraction(e: EngineState): number {
+export function thrustFraction(e: EngineState, onGround = false): number {
   if (e.mode !== 'running') return 0;
-  if (e.n < cfg.idleN) return cfg.idleThrustFraction * clamp(e.n / cfg.idleN, 0, 1) ** 2;
+  const idleFrac = onGround ? cfg.groundIdleThrustFraction : cfg.idleThrustFraction;
+  if (e.n < cfg.idleN) return idleFrac * clamp(e.n / cfg.idleN, 0, 1) ** 2;
   const k = clamp((e.n - cfg.idleN) / (1 - cfg.idleN), 0, 1);
-  return cfg.idleThrustFraction + (1 - cfg.idleThrustFraction) * Math.pow(k, cfg.thrustExponent);
+  return idleFrac + (1 - idleFrac) * Math.pow(k, cfg.thrustExponent);
 }
 
 /**
  * Net propeller thrust, N. `reverser` is the blade position, 0 in forward pitch
  * and 1 in full reverse pitch; the thrust is negative once reverse wins.
  */
-export function engineThrust(e: EngineState, airspeed: number, altitude: number, reverser = 0): number {
+export function engineThrust(
+  e: EngineState,
+  airspeed: number,
+  altitude: number,
+  reverser = 0,
+  onGround = false,
+): number {
   const lapse = Math.max(cfg.minLapseFactor, 1 - cfg.thrustLapsePerMs * Math.max(0, airspeed));
   const density = Math.pow(airDensity(altitude) / physicsConfig.environment.seaLevelDensity, cfg.densityExponent);
-  const power = thrustFraction(e);
-  const forward = power * lapse;
+  const forwardPower = thrustFraction(e, onGround);
+  const backwardPower = thrustFraction(e, false);
+  const forward = forwardPower * lapse;
   // Scaled so full reverse power gives maxThrustFraction. A reversed propeller
   // does not lose thrust with speed the way a forward one does.
-  const backward = (power * rev.maxThrustFraction) / thrustFraction({ mode: 'running', n: rev.maxN });
+  const backward = (backwardPower * rev.maxThrustFraction) / thrustFraction({ mode: 'running', n: rev.maxN });
   const r = clamp(reverser, 0, 1);
   return cfg.maxStaticThrust * density * (forward * (1 - r) - backward * r);
 }

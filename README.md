@@ -1,6 +1,6 @@
 # Flare
 
-A side-view regional airliner landing game. Step 1: the core flying and landing prototype.
+A side-view regional turboprop game. Practice a final approach into Brennan Bay or start cold at Ashford and fly the whole route.
 
 ## Run
 
@@ -13,6 +13,18 @@ npm run build      # type-check and production build into dist/
 
 Click or press a key once in the page to turn on sound (browsers block audio until then).
 
+## First approach
+
+On the menu, press **L** to cycle lighting and **V** to cycle wind, or click the setting.
+Lighting starts at golden hour. Variable wind generates a new forecast each flight.
+Try Calm for practice, then Breezy or Gusty. Press **1** for final approach or **2** for the full flight.
+
+On final, lower the gear with **G** and select flaps 2 with **F**. Aim for two white and
+two red PAPI lights. More white means high, more red means low. The cyan target vertical
+speed follows the current groundspeed on a 3° path. The magenta REF is the full-flap
+landing reference speed. As the runway comes up, ease the nose up with **Shift + ←**,
+bring the power to idle with **X**, then brake with **Space** after touchdown.
+
 ## Controls
 
 | Key | Action |
@@ -24,7 +36,8 @@ Click or press a key once in the page to turn on sound (browsers block audio unt
 | Space / B | Wheel brakes |
 | I / Shift+I | Engine start or relight / shutdown |
 | H | Toggle the best-landing ghost |
-| + / − or mouse wheel | Zoom |
+| T | Cycle cruise simulation speed (1× / 2× / 4×, Shift+T for 1×) |
+| + / − / 0 or mouse wheel | Zoom / reset zoom |
 | Esc / P | Pause; Backspace restarts the flight |
 | M | Mute |
 | / | Controls overlay |

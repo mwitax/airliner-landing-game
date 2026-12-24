@@ -132,6 +132,20 @@ export class ReplayPlayer {
     this.paused = false;
   }
 
+  /** Jump to a normalized progress position in [0, 1]. */
+  seek(progress: number): void {
+    const p = Math.max(0, Math.min(1, progress));
+    this.time = this.start + p * (this.end - this.start);
+    let lo = 0;
+    let hi = this.frames.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.frames[mid].view.t <= this.time) lo = mid;
+      else hi = mid - 1;
+    }
+    this.cursor = lo;
+  }
+
   /** Advance playback; returns the events crossed during this advance. */
   advance(dt: number): string[] {
     if (this.paused || this.finished) return [];

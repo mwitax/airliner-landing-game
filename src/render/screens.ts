@@ -57,7 +57,8 @@ export const CONTROL_LIST: [string, string][] = [
   ['Space / B', 'Wheel brakes'],
   ['I / Shift+I', 'Engine start / shutdown'],
   ['H', 'Best-landing ghost on/off'],
-  ['+ / -', 'Zoom (or mouse wheel)'],
+  ['T', 'Cruise speed 1× / 2× / 4×'],
+  ['+ / - / 0', 'Zoom / reset zoom (or mouse wheel)'],
   ['Esc / P', 'Pause · Backspace restart'],
   ['M', 'Mute'],
 ];
@@ -71,122 +72,269 @@ function controlsTable(ctx: Ctx, x: number, y: number, rowH = 26): void {
   });
 }
 
+export type MenuChoice = 'approach' | 'flight';
+export type MenuAction = MenuChoice | 'start' | 'light' | 'wind' | 'help' | 'mute';
 export interface MenuState {
   selected: MenuChoice;
   best: { score: number; grade: string } | null;
-  audioReady: boolean;
-  time: number;
+  light: string;
+  wind: string;
+  muted: boolean;
 }
 
-export type MenuChoice = 'approach' | 'flight';
-
-interface MenuCard {
-  id: MenuChoice;
-  key: string;
-  title: string;
-  detail: string;
-  /** Card rectangle; `cy` is its vertical centre line. */
-  x: number;
-  cy: number;
-  w: number;
-  h: number;
-}
+const orange = '#ffae52';
+const ink = '#0c192a';
 
 function menuLayout(W: number, H: number) {
-  const x = Math.max(40, W * 0.06);
-  const titleY = H * 0.17;
-  const subtitleY = titleY + Math.min(60, W * 0.05);
-  const firstCardY = subtitleY + 56;
-  const options: Pick<MenuCard, 'id' | 'key' | 'title' | 'detail'>[] = [
-    { id: 'approach', key: '1', title: gameConfig.scenarios.approach.label, detail: gameConfig.scenarios.approach.detail },
-    { id: 'flight', key: '2', title: gameConfig.scenarios.flight.label, detail: gameConfig.scenarios.flight.detail },
+  const portrait = W < H * 0.95;
+  const scale = Math.min(portrait ? W / 470 : W / 1120, H / (portrait ? 810 : 610), 1.35);
+  const x = portrait ? (W - 408 * scale) / 2 : W * 0.066;
+  const y = portrait ? H - 490 * scale : H * 0.46 - 190 * scale;
+  const footer = (H - y) / scale - 48;
+  const buttons: { id: MenuAction; x: number; y: number; w: number; h: number }[] = [
+    { id: 'approach', x: 0, y: 162, w: 408, h: 78 },
+    { id: 'flight', x: 0, y: 250, w: 408, h: 78 },
+    { id: 'light', x: 0, y: 346, w: 198, h: 48 },
+    { id: 'wind', x: 210, y: 346, w: 198, h: 48 },
+    { id: 'start', x: 0, y: footer - 17, w: 139, h: 34 },
+    { id: 'help', x: 158, y: footer - 17, w: 108, h: 34 },
+    { id: 'mute', x: 286, y: footer - 17, w: 120, h: 34 },
   ];
-  const cards: MenuCard[] = options.map((o, i) => ({ ...o, x, cy: firstCardY + i * 80, w: 440, h: 64 }));
-  return { x, titleY, subtitleY, cards, promptY: firstCardY + cards.length * 80 };
+  return { x, y, scale, buttons, portrait };
 }
 
-/** The menu card under a point in canvas CSS pixels, if any. */
-export function menuCardAt(W: number, H: number, px: number, py: number): MenuChoice | null {
-  for (const c of menuLayout(W, H).cards) {
-    if (px >= c.x && px <= c.x + c.w && py >= c.cy - 30 && py <= c.cy - 30 + c.h) return c.id;
+export function menuActionAt(W: number, H: number, px: number, py: number): MenuAction | null {
+  const { x, y, scale, buttons } = menuLayout(W, H);
+  const u = (px - x) / scale;
+  const v = (py - y) / scale;
+  return buttons.find(b => u >= b.x && u <= b.x + b.w && v >= b.y && v <= b.y + b.h)?.id ?? null;
+}
+
+function conditionIcon(ctx: Ctx, x: number, y: number, sun: boolean): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 1.7;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = orange;
+  ctx.beginPath();
+  if (sun) {
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.moveTo(8, 0);
+      ctx.lineTo(10, 0);
+    }
+  } else {
+    ctx.moveTo(-10, 0);
+    ctx.lineTo(7, 0);
+    ctx.arc(7, -3, 3, Math.PI / 2, -Math.PI, true);
+    ctx.moveTo(-7, -5);
+    ctx.lineTo(-1, -5);
+    ctx.arc(-1, -7, 2, Math.PI / 2, -Math.PI, true);
+    ctx.moveTo(-6, 5);
+    ctx.lineTo(3, 5);
+    ctx.arc(3, 7.5, 2.5, -Math.PI / 2, Math.PI);
   }
-  return null;
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function drawMenu(ctx: Ctx, W: number, H: number, s: MenuState): void {
-  const grad = ctx.createLinearGradient(0, 0, W * 0.7, 0);
-  grad.addColorStop(0, 'rgba(5,9,18,0.88)');
-  grad.addColorStop(0.6, 'rgba(5,9,18,0.55)');
-  grad.addColorStop(1, 'rgba(5,9,18,0)');
-  ctx.fillStyle = grad;
+  const { x, y, scale, buttons, portrait } = menuLayout(W, H);
+  ctx.save();
+  const shade = portrait ? ctx.createLinearGradient(0, H, 0, H * 0.23) : ctx.createLinearGradient(0, 0, W * 0.63, 0);
+  shade.addColorStop(0, 'rgba(4,14,30,0.94)');
+  shade.addColorStop(0.52, 'rgba(7,20,38,0.65)');
+  shade.addColorStop(1, 'rgba(7,20,38,0)');
+  ctx.fillStyle = shade;
   ctx.fillRect(0, 0, W, H);
+  const fade = ctx.createLinearGradient(0, H, 0, H * 0.69);
+  fade.addColorStop(0, 'rgba(5,14,29,0.85)');
+  fade.addColorStop(1, 'rgba(5,14,29,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, W, H);
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.save();
+  ctx.transform(1, 0, -0.2, 1, 10, 0);
+  ctx.letterSpacing = '-1px';
+  text(ctx, gameConfig.title, 0, 49, 99, UI.white, 'left', 900);
+  const end = ctx.measureText(gameConfig.title).width + 13;
+  ctx.fillStyle = orange;
+  for (let i = 0; i < 3; i++) {
+    ctx.globalAlpha = 1 - i * 0.28;
+    ctx.fillRect(end + 17 * i, 7, 11, 72);
+  }
+  ctx.restore();
+  ctx.letterSpacing = '3.5px';
+  text(ctx, gameConfig.subtitle.toUpperCase(), 4, 116, 12, '#ffcc91', 'left', 750);
+  ctx.letterSpacing = '0px';
 
-  const layout = menuLayout(W, H);
-  const x = layout.x;
-  text(ctx, gameConfig.title, x, layout.titleY, Math.min(96, W * 0.08), UI.white, 'left', 800);
-  text(ctx, gameConfig.subtitle.toUpperCase(), x + 4, layout.subtitleY, 14, UI.cyan, 'left', 700);
-
-  for (const o of layout.cards) {
-    const sel = s.selected === o.id;
-    const y = o.cy;
+  for (const b of buttons) {
+    const cy = b.y + b.h / 2;
+    if (b.id === 'start') {
+      keyCap(ctx, 'ENTER', b.x, cy);
+      text(ctx, 'Start flight', b.x + 62, cy, 13, UI.white);
+      continue;
+    }
+    if (b.id === 'help' || b.id === 'mute') {
+      const help = b.id === 'help';
+      keyCap(ctx, help ? '/' : 'M', b.x, cy);
+      text(ctx, help ? 'Controls' : s.muted ? 'Sound off' : 'Sound on', b.x + 31, cy, 13, UI.text);
+      continue;
+    }
+    const selected = s.selected === b.id;
     ctx.beginPath();
-    ctx.roundRect(o.x, y - 30, o.w, o.h, 12);
-    ctx.fillStyle = sel ? 'rgba(94,225,255,0.14)' : 'rgba(255,255,255,0.04)';
+    ctx.roundRect(b.x, b.y, b.w, b.h, 10);
+    ctx.fillStyle = selected ? orange : 'rgba(10,24,41,0.83)';
     ctx.fill();
-    ctx.strokeStyle = sel ? UI.cyan : UI.line;
+    ctx.strokeStyle = selected ? '#ffc88d' : 'rgba(213,231,255,0.3)';
+    ctx.lineWidth = 1;
     ctx.stroke();
-    keyCap(ctx, o.key, x + 16, y);
-    text(ctx, o.title, x + 54, y - 9, 20, sel ? UI.white : UI.text, 'left', 700);
-    text(ctx, o.detail, x + 54, y + 14, 13, UI.dim, 'left', 500);
+    const fg = selected ? ink : UI.white;
+    if (b.id === 'light' || b.id === 'wind') {
+      const light = b.id === 'light';
+      conditionIcon(ctx, b.x + 24, cy, light);
+      text(ctx, light ? s.light : s.wind, b.x + 46, cy, 14, fg);
+      keyCap(ctx, light ? 'L' : 'V', b.x + b.w - 36, cy);
+    } else {
+      const sc = gameConfig.scenarios[b.id];
+      ctx.fillStyle = selected ? 'rgba(31,24,18,0.12)' : 'rgba(200,219,244,0.12)';
+      ctx.beginPath();
+      ctx.roundRect(19, cy - 15, 30, 30, 6);
+      ctx.fill();
+      text(ctx, b.id === 'approach' ? '1' : '2', 34, cy, 15, fg, 'center', 750, UI.mono);
+      text(ctx, sc.label, 66, cy - 11, 21, fg, 'left', 750);
+      text(ctx, sc.detail, 66, cy + 13, 13, selected ? '#3f3020' : '#c2d2e2', 'left', 500);
+      ctx.beginPath();
+      ctx.moveTo(376, cy - 6);
+      ctx.lineTo(382, cy);
+      ctx.lineTo(376, cy + 6);
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   }
-  const y = layout.promptY;
-  const pulse = 0.6 + 0.4 * Math.sin(s.time * 3);
-  ctx.globalAlpha = pulse;
-  text(ctx, s.audioReady ? 'Press Enter to fly' : 'Press Enter or click to fly (turns on sound)', x, y + 4, 16, UI.white, 'left', 700);
-  ctx.globalAlpha = 1;
-  if (s.best) text(ctx, `Best landing: ${s.best.score} · ${s.best.grade}`, x, y + 36, 13, '#ffd65a', 'left', 700);
-
-  if (W > 1100) {
-    const cx = W - 520;
-    const cy = H * 0.2;
-    panel(ctx, cx - 24, cy - 40, 500, CONTROL_LIST.length * 26 + 70);
-    text(ctx, 'CONTROLS', cx, cy - 14, 12, UI.cyan, 'left', 800);
-    controlsTable(ctx, cx, cy + 16);
-  }
-  text(ctx, 'Original prototype · procedural audio · no assets', x, H - 28, 11, 'rgba(255,255,255,0.35)', 'left', 500);
+  if (s.best) text(ctx, `BEST LANDING   ${s.best.score} / 100   ·   ${s.best.grade}`, 3, 422, 12, '#ffcc91', 'left', 700, UI.mono);
+  ctx.restore();
 }
 
 export function drawHelp(ctx: Ctx, W: number, H: number): void {
   const w = 520;
   const h = CONTROL_LIST.length * 26 + 80;
-  const x = W / 2 - w / 2;
-  const y = H / 2 - h / 2 - 60;
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,6,12,0.5)';
+  ctx.fillRect(0, 0, W, H);
+  const scale = Math.min(1, W / (w + 24), H / (h + 24));
+  ctx.scale(scale, scale);
+  const x = (W / scale - w) / 2;
+  const y = (H / scale - h) / 2;
   panel(ctx, x, y, w, h);
   text(ctx, 'CONTROLS', x + 24, y + 28, 12, UI.cyan, 'left', 800);
   text(ctx, '/ to close', x + w - 24, y + 28, 11, UI.dim, 'right', 600);
   controlsTable(ctx, x + 24, y + 62);
+  ctx.restore();
+}
+
+export type PauseAction = 'resume' | 'restart' | 'menu';
+
+function pauseButtons(ctx: Ctx, W: number, H: number) {
+  const w = 520;
+  const h = CONTROL_LIST.length * 26 + 140;
+  const x = W / 2 - w / 2;
+  const y = Math.max(16, H / 2 - h / 2 - 40);
+  const items: { id: PauseAction; key: string; label: string }[] = [
+    { id: 'resume', key: 'Esc', label: 'Resume' },
+    { id: 'restart', key: '⌫', label: 'Restart' },
+    { id: 'menu', key: 'Q', label: 'Menu' },
+  ];
+  let bx = x + 24;
+  const by = y + 66;
+  const rects = items.map((it) => {
+    ctx.font = `700 11px ${UI.mono}`;
+    const kw = Math.max(22, ctx.measureText(it.key).width + 12);
+    ctx.font = `600 13px ${UI.sans}`;
+    const lw = ctx.measureText(it.label).width;
+    const bw = kw + 8 + lw + 18;
+    const rect = { ...it, x: bx, y: by - 14, w: bw, h: 28 };
+    bx += bw + 10;
+    return rect;
+  });
+  return { x, y, w, h, rects };
+}
+
+export function pauseActionAt(ctx: Ctx, W: number, H: number, px: number, py: number): PauseAction | null {
+  for (const r of pauseButtons(ctx, W, H).rects) {
+    if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return r.id;
+  }
+  return null;
 }
 
 export function drawPause(ctx: Ctx, W: number, H: number): void {
   ctx.fillStyle = 'rgba(3,6,12,0.55)';
   ctx.fillRect(0, 0, W, H);
-  const w = 520;
-  const h = CONTROL_LIST.length * 26 + 140;
-  const x = W / 2 - w / 2;
-  const y = H / 2 - h / 2 - 40;
+  const { x, y, w, h, rects } = pauseButtons(ctx, W, H);
   panel(ctx, x, y, w, h);
-  text(ctx, 'PAUSED', x + 24, y + 34, 24, UI.white, 'left', 800);
-  text(ctx, 'Esc resume · Backspace restart · Q menu', x + 24, y + 64, 13, UI.dim, 'left', 600);
-  controlsTable(ctx, x + 24, y + 100);
+  text(ctx, 'PAUSED', x + 24, y + 32, 24, UI.white, 'left', 800);
+  for (const r of rects) {
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.fill();
+    ctx.strokeStyle = UI.line;
+    ctx.stroke();
+    const kw = keyCap(ctx, r.key, r.x + 8, r.y + 14);
+    text(ctx, r.label, r.x + 8 + kw + 7, r.y + 14, 13, UI.text, 'left', 600);
+  }
+  controlsTable(ctx, x + 24, y + 106);
+}
+
+export type ResultsAction = 'again' | 'replay' | 'ghost' | 'menu';
+
+function resultsButtons(ctx: Ctx, W: number, H: number, r: LandingResult, canReplay: boolean, ghostOn: boolean) {
+  const w = 560;
+  const h = 186 + r.rows.length * 34 + r.notes.length * 22;
+  const x = W / 2 - w / 2;
+  const y = Math.max(20, H / 2 - h / 2 - 40);
+  const by = y + 120 + r.rows.length * 34 + 4 + r.notes.length * 22 + 16;
+  const hints: { id: ResultsAction; key: string; label: string }[] = [{ id: 'again', key: 'Enter', label: 'Fly again' }];
+  if (canReplay) hints.push({ id: 'replay', key: 'R', label: 'Replay' });
+  hints.push({ id: 'ghost', key: 'H', label: ghostOn ? 'Ghost on' : 'Ghost off' }, { id: 'menu', key: 'Esc', label: 'Menu' });
+
+  let kx = x + 28;
+  const rects = hints.map((it) => {
+    ctx.font = `700 11px ${UI.mono}`;
+    const kw = Math.max(22, ctx.measureText(it.key).width + 12);
+    ctx.font = `600 13px ${UI.sans}`;
+    const lw = ctx.measureText(it.label).width;
+    const bw = kw + 8 + lw + 16;
+    const rect = { ...it, x: kx - 6, y: by - 14, w: bw, h: 28 };
+    kx += kw + 8 + lw + 22;
+    return rect;
+  });
+  return { x, y, w, h, by, rects };
+}
+
+export function resultsActionAt(
+  ctx: Ctx,
+  W: number,
+  H: number,
+  r: LandingResult,
+  canReplay: boolean,
+  ghostOn: boolean,
+  px: number,
+  py: number,
+): ResultsAction | null {
+  for (const b of resultsButtons(ctx, W, H, r, canReplay, ghostOn).rects) {
+    if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return b.id;
+  }
+  return null;
 }
 
 export function drawResults(ctx: Ctx, W: number, H: number, r: LandingResult, newBest: boolean, canReplay: boolean, ghostOn: boolean): void {
   ctx.fillStyle = 'rgba(3,6,12,0.45)';
   ctx.fillRect(0, 0, W, H);
-  const w = 560;
-  const h = 186 + r.rows.length * 34 + r.notes.length * 22;
-  const x = W / 2 - w / 2;
-  const y = Math.max(20, H / 2 - h / 2 - 40);
+  const { x, y, w, h, rects } = resultsButtons(ctx, W, H, r, canReplay, ghostOn);
   panel(ctx, x, y, w, h);
 
   const color = GRADE_COLOR[r.grade];
@@ -209,21 +357,19 @@ export function drawResults(ctx: Ctx, W: number, H: number, r: LandingResult, ne
     if (row.max > 0) text(ctx, `${Math.round(row.points)}/${row.max}`, x + w - 28, yy, 12, UI.dim, 'right', 600, UI.mono);
     yy += 34;
   }
-  yy += 4;
   for (const n of r.notes) {
-    text(ctx, n, x + 30, yy, 12.5, UI.dim, 'left', 500);
+    text(ctx, n, x + 30, yy + 4, 12.5, UI.dim, 'left', 500);
     yy += 22;
   }
-  yy += 16;
-  let kx = x + 28;
-  const hints: [string, string][] = [['Enter', 'Fly again']];
-  if (canReplay) hints.push(['R', 'Replay']);
-  hints.push(['H', ghostOn ? 'Ghost on' : 'Ghost off'], ['Esc', 'Menu']);
-  for (const [k, label] of hints) {
-    kx += keyCap(ctx, k, kx, yy) + 8;
-    ctx.font = `600 13px ${UI.sans}`;
-    text(ctx, label, kx, yy, 13, UI.text, 'left', 600);
-    kx += ctx.measureText(label).width + 22;
+  for (const b of rects) {
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(150,180,220,0.18)';
+    ctx.stroke();
+    const kw = keyCap(ctx, b.key, b.x + 6, b.y + 14);
+    text(ctx, b.label, b.x + 6 + kw + 8, b.y + 14, 13, UI.text, 'left', 600);
   }
 }
 
@@ -233,15 +379,30 @@ export function drawTouchdownFlash(ctx: Ctx, W: number, viewH: number, flash: { 
   const key = flash.grade in GRADE_COLOR ? flash.grade : 'FAIL';
   ctx.globalAlpha = alpha;
   const scale = 1 + Math.max(0, 0.25 - age) * 1.2;
+  ctx.shadowColor = 'rgba(4,9,20,0.85)';
+  ctx.shadowBlur = 9;
   text(ctx, flash.grade, W / 2, viewH * 0.2, 54 * scale, GRADE_COLOR[key], 'center', 900);
   text(ctx, flash.detail, W / 2, viewH * 0.2 + 42, 16, UI.white, 'center', 700, UI.mono);
+  ctx.shadowBlur = 0;
   ctx.globalAlpha = 1;
 }
 
-export function drawReplayBar(ctx: Ctx, W: number, viewH: number, info: { progress: number; speed: number; paused: boolean; camera: string; finished: boolean }): void {
+function replayBarLayout(W: number, viewH: number) {
   const w = 460;
   const x = W / 2 - w / 2;
   const y = viewH - 96;
+  return { w, x, y, barX: x + 18, barW: w - 36, barY: y + 40 };
+}
+
+/** Normalized [0, 1] seek target when clicking on the replay progress bar, else null. */
+export function replayBarSeekAt(W: number, viewH: number, px: number, py: number): number | null {
+  const b = replayBarLayout(W, viewH);
+  if (px < b.barX - 4 || px > b.barX + b.barW + 4 || py < b.barY - 12 || py > b.barY + 14) return null;
+  return Math.max(0, Math.min(1, (px - b.barX) / b.barW));
+}
+
+export function drawReplayBar(ctx: Ctx, W: number, viewH: number, info: { progress: number; speed: number; paused: boolean; camera: string; finished: boolean }): void {
+  const { w, x, y, barX, barW, barY } = replayBarLayout(W, viewH);
   panel(ctx, x, y, w, 74);
   const blink = Math.floor(performance.now() / 500) % 2 === 0;
   ctx.fillStyle = blink ? UI.red : 'rgba(255,77,90,0.3)';
@@ -252,28 +413,32 @@ export function drawReplayBar(ctx: Ctx, W: number, viewH: number, info: { progre
   const state = info.finished ? 'END' : info.paused ? 'PAUSED' : `${info.speed}×`;
   text(ctx, `${state} · CAM ${info.camera.toUpperCase()}`, x + w - 18, y + 22, 12, UI.cyan, 'right', 700, UI.mono);
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx.fillRect(x + 18, y + 40, w - 36, 4);
+  ctx.fillRect(barX, barY, barW, 4);
   ctx.fillStyle = UI.cyan;
-  ctx.fillRect(x + 18, y + 40, (w - 36) * info.progress, 4);
+  ctx.fillRect(barX, barY, barW * info.progress, 4);
   text(ctx, 'Space pause · ← → speed · C camera · R restart · Esc back', x + w / 2, y + 60, 11, UI.dim, 'center', 600);
 }
 
 export function drawHint(ctx: Ctx, W: number, viewH: number, message: string, age: number): void {
   if (!message) return;
+  ctx.save();
+  const scale = Math.min(1, W / 640);
+  ctx.translate(W / 2, viewH - 46);
+  ctx.scale(scale, scale);
   const alpha = Math.min(1, age * 3);
   ctx.globalAlpha = alpha;
   ctx.font = `600 15px ${UI.sans}`;
   const w = ctx.measureText(message).width + 40;
-  const x = W / 2 - w / 2;
-  const y = viewH - 64;
+  const x = -w / 2;
+  const y = -18;
   ctx.beginPath();
   ctx.roundRect(x, y, w, 36, 18);
   ctx.fillStyle = 'rgba(8,13,24,0.82)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(94,225,255,0.4)';
   ctx.stroke();
-  text(ctx, message, W / 2, y + 18.5, 15, UI.text, 'center', 600);
-  ctx.globalAlpha = 1;
+  text(ctx, message, 0, 0.5, 15, UI.text, 'center', 600);
+  ctx.restore();
 }
 
 export function drawCornerHelp(ctx: Ctx, W: number): void {

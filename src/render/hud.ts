@@ -1,9 +1,10 @@
 import type { RunwayDef } from '../config/gameConfig';
 import { physicsConfig } from '../config/physicsConfig';
-import { clamp, FPM, FT, KT, NM, RAD } from '../core/math';
+import { clamp, formatThousands, FPM, FT, KT, NM, RAD } from '../core/math';
 import type { Warning } from '../game/callouts';
 import type { GhostData } from '../game/replay';
 import { flapParams } from '../sim/aero';
+import { glideRateFpm } from '../sim/approach';
 import { leverTargetN } from '../sim/engine';
 import type { AircraftView } from '../sim/view';
 
@@ -11,11 +12,11 @@ type Ctx = CanvasRenderingContext2D;
 
 export const UI = {
   panelHeight: 182,
-  bg: 'rgba(7,12,22,0.78)',
+  bg: 'rgba(8,18,33,0.94)',
   bgSolid: '#0a111d',
   line: 'rgba(150,180,220,0.22)',
   text: '#e7f0ff',
-  dim: '#8ea3bf',
+  dim: '#a1b6cf',
   cyan: '#5ee1ff',
   green: '#59f28b',
   amber: '#ffc23d',
@@ -34,9 +35,9 @@ export interface HudData {
   runway: RunwayDef;
   distToThreshold: number;
   headwindKt: number;
-  gustKt: number;
-  papi: boolean[];
+  papi: boolean[] | null;
   gsDevDeg: number | null;
+  simRate: number;
   warnings: Warning[];
   callout: { text: string; age: number } | null;
   trim: number;
@@ -145,6 +146,7 @@ function speedTape(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: num
   roundRect(ctx, x + 2, cy - 15, w - 14, 30, 5, UI.bgSolid, color);
   text(ctx, String(Math.round(kt)), x + w - 18, cy + 1, 19, color, 'right', 700);
   label(ctx, 'IAS KT', x + 4, y - 9);
+  if (d.papi) text(ctx, `REF ${Math.round(d.vrefKt)}`, x + w / 2, y + h + 12, 12, UI.magenta, 'center');
 }
 
 // ---- Attitude indicator -----------------------------------------------------
@@ -226,7 +228,7 @@ function attitude(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numb
   ctx.stroke();
 
   // Glide slope reference line at -3°.
-  const gsY = cy - (-3 - pitchDeg) * pxPerDeg;
+  const gsY = cy - (-d.vsd.glideDeg - pitchDeg) * pxPerDeg;
   ctx.setLineDash([4, 4]);
   ctx.strokeStyle = 'rgba(255,107,214,0.8)';
   ctx.lineWidth = 1;
@@ -386,13 +388,15 @@ function systems(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numbe
   ctx.beginPath();
   ctx.arc(gx, gy, r, a0, angleOf(v.n));
   ctx.stroke();
-  const cmdA = angleOf(leverTargetN(v.throttle, v.reverse));
-  ctx.strokeStyle = UI.cyan;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(gx + Math.cos(cmdA) * (r - 9), gy + Math.sin(cmdA) * (r - 9));
-  ctx.lineTo(gx + Math.cos(cmdA) * (r + 7), gy + Math.sin(cmdA) * (r + 7));
-  ctx.stroke();
+  if (v.engineMode === 'running') {
+    const cmdA = angleOf(leverTargetN(v.throttle, v.reverse));
+    ctx.strokeStyle = UI.cyan;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(gx + Math.cos(cmdA) * (r - 9), gy + Math.sin(cmdA) * (r - 9));
+    ctx.lineTo(gx + Math.cos(cmdA) * (r + 7), gy + Math.sin(cmdA) * (r + 7));
+    ctx.stroke();
+  }
   text(ctx, `${(v.n * 100).toFixed(0)}`, gx, gy - 2, 20, UI.white, 'center', 700);
   text(ctx, 'N1 %', gx, gy + 16, 9, UI.dim, 'center', 700, UI.sans);
   const engLabel = v.engineMode === 'running' ? 'RUN' : v.engineMode === 'starting' ? 'START' : 'OFF';
@@ -466,7 +470,6 @@ function systems(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numbe
   const chips: [string, boolean, string][] = [
     ['BRK', v.brakes > 0.05, UI.amber],
     ['SPLR', v.spoilers > 0.5, UI.green],
-    ['TRIM ' + (d.trim >= 0 ? '+' : '') + d.trim.toFixed(2), true, UI.dim],
   ];
   let cx = gx2 - 6;
   const cyy = y + h - 26;
@@ -477,6 +480,24 @@ function systems(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numbe
     text(ctx, t, cx + wChip / 2, cyy + 9.5, 9, on ? c : UI.dim, 'center', 700);
     cx += wChip + 4;
   }
+
+  // Dedicated pitch-trim column.
+  const tx = x + 318;
+  label(ctx, 'TRIM', tx - 4, y + 9);
+  const tTop = y + 26;
+  const tH = h - 64;
+  const tMid = tTop + tH / 2;
+  roundRect(ctx, tx + 8, tTop, 5, tH, 2, 'rgba(255,255,255,0.12)');
+  ctx.strokeStyle = UI.dim;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(tx + 3, tMid);
+  ctx.lineTo(tx + 18, tMid);
+  ctx.stroke();
+  const trimNorm = clamp(d.trim / physicsConfig.pitch.trimLimit, -1, 1);
+  const ty = tMid - trimNorm * (tH / 2);
+  roundRect(ctx, tx + 2, ty - 3, 17, 6, 2, UI.cyan);
+  text(ctx, `${d.trim >= 0 ? '+' : ''}${d.trim.toFixed(2)}`, tx + 10, y + h - 17, 9, UI.dim, 'center', 700);
 }
 
 // ---- Vertical situation display ---------------------------------------------
@@ -546,6 +567,33 @@ function vsdDisplay(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: nu
     ctx.stroke();
   }
 
+  // Top-of-descent intercept marker when above the 3° path in cruise.
+  const airborne = !v.legContact.some(Boolean);
+  if (airborne && v.y > 60) {
+    const todX = d.vsd.aimX - v.y / tanG;
+    if (v.x < todX - 200 && todX <= x1) {
+      const tx = px(todX);
+      const ay0 = py(v.y);
+      ctx.strokeStyle = 'rgba(94,225,255,0.35)';
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px(v.x), ay0);
+      ctx.lineTo(tx, ay0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = UI.cyan;
+      ctx.beginPath();
+      ctx.moveTo(tx, ay0 - 4);
+      ctx.lineTo(tx + 4, ay0);
+      ctx.lineTo(tx, ay0 + 4);
+      ctx.lineTo(tx - 4, ay0);
+      ctx.closePath();
+      ctx.fill();
+      text(ctx, 'TOD', tx, ay0 - 9, 8, UI.cyan, 'center', 700);
+    }
+  }
+
   // 30-second trend from the current velocity.
   const ax = px(v.x);
   const ay = py(v.y);
@@ -578,43 +626,90 @@ function vsdDisplay(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: nu
 function topBar(ctx: Ctx, d: HudData, W: number): void {
   const v = d.view;
   const dist = d.distToThreshold;
-  const distText = dist >= 0 ? `${(dist / NM).toFixed(1)} NM` : `${Math.round(-dist / FT)} FT PAST`;
+  let distText: string;
+  let distColor: string | undefined;
+  if (dist >= 0) {
+    distText = `${(dist / NM).toFixed(1)} NM`;
+  } else {
+    const remM = d.runway.length + dist;
+    const remFt = remM / FT;
+    if (remM < 0) {
+      distText = 'OVERRUN';
+      distColor = UI.red;
+    } else {
+      distText = `${formatThousands(remFt)} FT REM`;
+      distColor = remFt < 600 ? UI.red : remFt < 1500 ? UI.amber : undefined;
+    }
+  }
   const segments: { label: string; value: string; color?: string }[] = [
-    { label: `${d.runway.code} RWY ${d.runway.designator}`, value: distText },
+    { label: `${d.runway.code} RWY ${d.runway.designator}`, value: distText, color: distColor },
     {
-      label: d.headwindKt >= 0 ? 'HEADWIND' : 'TAILWIND',
-      value: `${Math.abs(Math.round(d.headwindKt))} KT${d.gustKt >= 3 ? ` G${Math.round(Math.abs(d.headwindKt) + d.gustKt)}` : ''}`,
+      label: d.headwindKt === 0 ? 'WIND' : d.headwindKt > 0 ? 'HEADWIND' : 'TAILWIND',
+      value: d.headwindKt === 0 ? 'CALM' : `${Math.abs(d.headwindKt)} KT`,
       color: d.headwindKt < 0 ? UI.amber : undefined,
     },
-    { label: 'GS', value: `${Math.round(v.vx / KT)} KT` },
+    { label: 'GROUND SPEED', value: `${Math.round(v.vx / KT)} KT` },
   ];
-  const segW = 128;
+  if (d.gsDevDeg !== null) {
+    segments.push({
+      label: `${d.vsd.glideDeg}° TARGET V/S`,
+      value: `${Math.round(glideRateFpm(v.vx) / 10) * 10} FPM`,
+      color: UI.cyan,
+    });
+  } else {
+    let phase = 'EN ROUTE';
+    if (v.crashed) phase = 'STOP';
+    else if (v.legContact.some(Boolean)) phase = dist < 0 ? 'ROLLOUT' : 'DEPARTURE';
+    else if (dist < 300 && dist > -d.runway.length && v.vy < 0) {
+      phase = v.radioAlt <= 50 * FT ? 'FLARE' : 'FINAL';
+    }
+    segments.push({ label: 'PHASE', value: phase, color: UI.cyan });
+  }
+  const segW = 130;
   const papiW = 150;
   const total = segments.length * segW + papiW;
   let x = W / 2 - total / 2;
   const y = 12;
   roundRect(ctx, x - 8, y, total + 16, 44, 10, UI.bg, UI.line);
   for (const s of segments) {
-    text(ctx, s.label, x + 8, y + 14, 9, UI.dim, 'left', 700, UI.sans);
+    ctx.fillStyle = UI.line;
+    ctx.fillRect(x + segW - 4, y + 9, 1, 26);
+    text(ctx, s.label, x + 8, y + 14, 10, UI.dim, 'left', 700, UI.sans);
     text(ctx, s.value, x + 8, y + 30, 14, s.color ?? UI.text, 'left', 700);
     x += segW;
   }
   text(ctx, 'PAPI', x + 8, y + 14, 9, UI.dim, 'left', 700, UI.sans);
   // Pilot's view: outer unit on the left, inner on the right.
-  const units = [...d.papi].reverse();
-  units.forEach((white, i) => {
-    ctx.fillStyle = white ? '#ffffff' : '#ff3b3b';
-    ctx.shadowColor = white ? 'rgba(255,255,255,0.8)' : 'rgba(255,59,59,0.8)';
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(x + 14 + i * 16, y + 30, 5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.shadowBlur = 0;
+  if (d.papi) {
+    const units = [...d.papi].reverse();
+    units.forEach((white, i) => {
+      ctx.fillStyle = white ? '#ffffff' : '#ff3b3b';
+      ctx.shadowColor = white ? 'rgba(255,255,255,0.8)' : 'rgba(255,59,59,0.8)';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(x + 14 + i * 16, y + 30, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.shadowBlur = 0;
+  } else {
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.beginPath();
+      ctx.arc(x + 14 + i * 16, y + 30, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   if (d.gsDevDeg !== null) {
     const dev = d.gsDevDeg;
-    const c = Math.abs(dev) < 0.3 ? UI.green : Math.abs(dev) < 0.8 ? UI.amber : UI.red;
-    text(ctx, `${dev >= 0 ? '▲' : '▼'}${Math.abs(dev).toFixed(1)}°`, x + 84, y + 30, 12, c, 'left', 700);
+    const onPath = d.papi?.filter(Boolean).length === 2;
+    const c = onPath ? UI.green : Math.abs(dev) < 0.8 ? UI.amber : UI.red;
+    const path = onPath ? 'ON PATH' : `${dev >= 0 ? '▲' : '▼'}${Math.abs(dev).toFixed(1)}°`;
+    text(ctx, path, x + 84, y + 30, 12, c, 'left', 700);
+  }
+  if (d.simRate > 1) {
+    const bx = W / 2 + total / 2 + 18;
+    roundRect(ctx, bx, y + 8, 44, 28, 7, 'rgba(255,194,61,0.16)', UI.amber);
+    text(ctx, `${d.simRate}×`, bx + 22, y + 22.5, 13, UI.amber, 'center', 800);
   }
 }
 
@@ -640,7 +735,10 @@ function callout(ctx: Ctx, d: HudData, W: number, viewH: number): void {
   if (!c || c.age > 1.6) return;
   const alpha = clamp(1.6 - c.age, 0, 1);
   ctx.globalAlpha = alpha;
-  text(ctx, c.text, W / 2, viewH * 0.3, 34, UI.green, 'center', 800);
+  ctx.shadowColor = 'rgba(3,8,15,0.9)';
+  ctx.shadowBlur = 6;
+  text(ctx, c.text, W / 2, viewH * 0.3, 34, UI.white, 'center', 800);
+  ctx.shadowBlur = 0;
   ctx.globalAlpha = 1;
 }
 
@@ -655,8 +753,9 @@ export function drawHud(ctx: Ctx, d: HudData, W: number, H: number, scale: numbe
 
   const grad = ctx.createLinearGradient(0, py - 16, 0, h);
   grad.addColorStop(0, 'rgba(7,12,22,0)');
-  grad.addColorStop(0.12, UI.bg);
-  grad.addColorStop(1, 'rgba(5,9,16,0.92)');
+  grad.addColorStop(0.077, '#253749');
+  grad.addColorStop(0.09, '#101e2c');
+  grad.addColorStop(1, '#060c15');
   ctx.fillStyle = grad;
   ctx.fillRect(0, py - 16, w, panelH + 16);
 
@@ -666,8 +765,8 @@ export function drawHud(ctx: Ctx, d: HudData, W: number, H: number, scale: numbe
   attitude(ctx, d, 118, iy, 176, ih);
   altitudeTape(ctx, d, 310, iy, 86, ih);
   vsi(ctx, d, 404, iy, 40, ih);
-  systems(ctx, d, 462, iy, 330, ih);
-  const vsdX = 808;
+  systems(ctx, d, 462, iy, 368, ih);
+  const vsdX = 846;
   if (w - vsdX - 18 > 160) vsdDisplay(ctx, d, vsdX, iy, w - vsdX - 18, ih);
 
   topBar(ctx, d, w);

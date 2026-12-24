@@ -73,7 +73,8 @@ export class Camera {
     this.floorY = snap ? floorTarget : expApproach(this.floorY, floorTarget, 0.3, dt);
 
     this.x = target.x + this.lookOffset;
-    this.y = Math.max(target.y, this.floorY);
+    // Keep the aircraft clear of the mountain ridge and reveal the runway earlier.
+    this.y = Math.max(target.y - (this.viewHeight * 0.065) / this.ppm, this.floorY);
     this.updateHorizon();
     this.updateShake(dt);
   }
@@ -89,7 +90,7 @@ export class Camera {
 
   private updateHorizon(): void {
     const groundLine = this.cy + this.y * this.ppm;
-    this.horizonY = Math.min(this.viewHeight * 0.52, groundLine - this.viewHeight * 0.24);
+    this.horizonY = Math.min(this.viewHeight * 0.68, groundLine - this.viewHeight * 0.24);
   }
 
   addShake(amount: number): void {
@@ -97,6 +98,7 @@ export class Camera {
   }
 
   private updateShake(dt: number): void {
+    if (dt <= 0) return;
     this.shakeAmp = expApproach(this.shakeAmp, 0, 0.25, dt);
     this.shakeX = (Math.random() * 2 - 1) * this.shakeAmp;
     this.shakeY = (Math.random() * 2 - 1) * this.shakeAmp;

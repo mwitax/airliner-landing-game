@@ -90,5 +90,6 @@ export function createTrimmedAircraft(opts: {
   s.airspeed = opts.airspeed;
   s.alpha = trim.alpha;
   s.gamma = opts.gamma;
+  s.wind = wind;
   return s;
 }
