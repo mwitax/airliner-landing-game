@@ -63,6 +63,10 @@ export interface AircraftState {
   brakes: number;
   flapsSelect: number;
   flapsPos: number;
+  /** Failure: the flaps can retract but not extend. */
+  flapsJammed: boolean;
+  /** The flaps should be extending but the jam is holding them. */
+  flapsStuck: boolean;
   gearDown: boolean;
   /** 0 retracted .. 1 down and locked. */
   gearPos: number;
@@ -132,6 +136,8 @@ export function createAircraft(init: AircraftInit): AircraftState {
     brakes: 0,
     flapsSelect: flaps,
     flapsPos: flaps,
+    flapsJammed: false,
+    flapsStuck: false,
     gearDown,
     gearPos: gearDown ? 1 : 0,
     gearJammed: false,
@@ -293,7 +299,8 @@ export function stepAircraft(
     s.flapsSelect = flapSel;
     events.push({ type: 'flaps', stage: flapSel });
   }
-  s.flapsPos = approach(s.flapsPos, s.flapsSelect, 1 / P.aero.flapStageTime, dt);
+  s.flapsStuck = s.flapsJammed && s.flapsSelect > s.flapsPos;
+  if (!s.flapsStuck) s.flapsPos = approach(s.flapsPos, s.flapsSelect, 1 / P.aero.flapStageTime, dt);
 
   const weightOnWheels = s.legs.some((l) => l.contact);
   if (cmd.gearDown !== s.gearDown) {

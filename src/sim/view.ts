@@ -27,6 +27,7 @@ export interface AircraftView {
   engineMode: EngineMode;
   flapsSelect: number;
   flapsPos: number;
+  flapsStuck: boolean;
   gearDown: boolean;
   gearPos: number;
   gearStuck: boolean;
@@ -68,6 +69,7 @@ export function viewFromState(s: AircraftState): AircraftView {
     engineMode: s.engine.mode,
     flapsSelect: s.flapsSelect,
     flapsPos: s.flapsPos,
+    flapsStuck: s.flapsStuck,
     gearDown: s.gearDown,
     gearPos: s.gearPos,
     gearStuck: s.gearStuck,

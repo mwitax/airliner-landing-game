@@ -21,7 +21,8 @@ export class Autopilot {
 
     const gearDown = dist < 6500 || onGround;
     const flapsSelect = dist < 5500 || onGround ? 2 : 1;
-    const targetSpeed = flapsSelect === 2 && s.flapsPos > 1.6 ? vref(2) + 5 * KT : 150 * KT;
+    const landingFlaps = s.flapsStuck || (flapsSelect === 2 && s.flapsPos > 1.6);
+    const targetSpeed = landingFlaps ? vref(s.flapsStuck ? s.flapsPos : 2) + 5 * KT : 150 * KT;
 
     const cmd: PilotCommands = {
       stick: 0,
