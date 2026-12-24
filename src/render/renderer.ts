@@ -109,7 +109,7 @@ export class Renderer {
     }
     this.emitEffects(v, scene.dt);
     this.particles.update(scene.dt, v.windX);
-    this.propAngle += v.n * 26 * scene.dt;
+    this.propAngle += v.engines[1].n * 26 * scene.dt;
 
     this.scenery.drawSky(ctx, cam, p, v.y);
     this.scenery.drawClouds(ctx, cam, p, false);
@@ -217,7 +217,10 @@ export class Renderer {
       this.particles.explosion(v.x, Math.max(1, v.y), v.vx);
       this.cam.addShake(16);
     }
-    if (v.crashed && Math.random() < 0.9) this.particles.burn(v.x, 1);
+    if (v.engines.some((e) => e.fire !== null) && Math.random() < 60 * dt) {
+      this.particles.engineFire(v.x + 1.5 * c - 1.2 * s, v.y + 1.5 * s + 1.2 * c, v.vx);
+    }
+    if (v.crashed && Math.random() < 0.9) this.particles.burn(v.x, Math.max(1, v.y - 1.5));
     this.prevCrashed = v.crashed !== null;
     if (v.buffet > 0.05 && !v.legContact.some(Boolean)) this.cam.addShake(v.buffet * 3);
   }

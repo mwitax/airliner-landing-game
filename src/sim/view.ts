@@ -1,6 +1,6 @@
 import { lerp, wrapAngle } from '../core/math';
 import type { AircraftState } from './aircraft';
-import type { EngineMode } from './engine';
+import type { EngineState } from './engine';
 
 /**
  * Everything needed to draw and hear the aircraft at one instant. The live
@@ -22,9 +22,8 @@ export interface AircraftView {
   reverse: number;
   /** Propeller blade position: 0 forward pitch .. 1 full reverse pitch. */
   reverser: number;
-  n: number;
   thrust: number;
-  engineMode: EngineMode;
+  engines: EngineState[];
   flapsSelect: number;
   flapsPos: number;
   flapsStuck: boolean;
@@ -64,9 +63,8 @@ export function viewFromState(s: AircraftState): AircraftView {
     throttle: s.throttle,
     reverse: s.reverse,
     reverser: s.reverser,
-    n: s.engine.n,
     thrust: s.thrust,
-    engineMode: s.engine.mode,
+    engines: s.engines.map((e) => ({ ...e })),
     flapsSelect: s.flapsSelect,
     flapsPos: s.flapsPos,
     flapsStuck: s.flapsStuck,
@@ -106,7 +104,7 @@ export function lerpView(a: AircraftView, b: AircraftView, t: number): AircraftV
     airspeed: lerp(a.airspeed, b.airspeed, t),
     alpha: lerp(a.alpha, b.alpha, t),
     elevator: lerp(a.elevator, b.elevator, t),
-    n: lerp(a.n, b.n, t),
+    engines: b.engines.map((e, i) => ({ ...e, n: lerp(a.engines[i].n, e.n, t) })),
     reverser: lerp(a.reverser, b.reverser, t),
     flapsPos: lerp(a.flapsPos, b.flapsPos, t),
     gearPos: lerp(a.gearPos, b.gearPos, t),

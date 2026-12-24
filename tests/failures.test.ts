@@ -6,7 +6,7 @@ import { activeWarnings, CalloutSystem } from '../src/game/callouts';
 import { vref } from '../src/sim/aero';
 import { stepAircraft, type PilotCommands } from '../src/sim/aircraft';
 import { Autopilot } from '../src/sim/autopilot';
-import { rollFailure } from '../src/sim/failures';
+import { rollEngineFailure, rollFailure } from '../src/sim/failures';
 import { createTrimmedAircraft } from '../src/sim/trim';
 import { viewFromState } from '../src/sim/view';
 
@@ -40,7 +40,7 @@ describe('failure roll', () => {
     expect(roll(0).some(Boolean)).toBe(false);
     const always = roll(1);
     expect(always.every(Boolean)).toBe(true);
-    for (const f of ['gear', 'flaps']) expect(always.filter((x) => x === f).length / seeds.length).toBeGreaterThan(0.45);
+    for (const f of ['gear', 'flaps', 'engine', 'fire']) expect(always.filter((x) => x === f).length / seeds.length).toBeGreaterThan(0.2);
   });
 });
 
@@ -140,5 +140,101 @@ describe('flap jam', () => {
     expect(Math.abs(s.vx)).toBeLessThan(2);
     expect(s.x).toBeGreaterThan(rwy.threshold);
     expect(s.x).toBeLessThan(rwy.threshold + rwy.length);
+  });
+});
+
+describe('engine failure', () => {
+  function withFailure(fault: 'flameout' | 'damaged' | 'fire', delay = 1) {
+    const flight = jammedAircraft();
+    flight.s.gearJammed = false;
+    flight.s.engineFailure = { engine: 1, fault, delay };
+    return flight;
+  }
+  const manual = { engineSecure: false };
+  const warnings = (s: ReturnType<typeof withFailure>['s']) => activeWarnings(viewFromState(s)).map((w) => w.text);
+
+  it('is repeatable for a seed and only follows an engine roll', () => {
+    expect(rollEngineFailure(7, 'gear')).toBeNull();
+    expect(rollEngineFailure(7, 'fire')).toEqual(rollEngineFailure(7, 'fire'));
+    const faults = new Set(Array.from({ length: 50 }, (_, i) => rollEngineFailure(i, 'engine')!.fault));
+    expect(faults).toEqual(new Set(['flameout', 'damaged']));
+  });
+
+  it('halves the thrust, and drags until the engine is secured', () => {
+    const { s, fly } = withFailure('damaged');
+    fly(6, { ...manual, throttle: 1 });
+    expect(s.engines.map((e) => e.mode)).toEqual(['running', 'off']);
+    expect(warnings(s)).toContain('ENG 2 OUT');
+
+    const secured = structuredClone(s);
+    const step = (a: typeof s, engineSecure: boolean) => {
+      const vx = a.vx;
+      const cmd = { ...new Autopilot(destinationRunway()).update(a, dt), throttle: 1, engineSecure };
+      stepAircraft(a, cmd, null, dt, []);
+      return a.vx - vx;
+    };
+    expect(step(secured, true)).toBeGreaterThan(step(s, false));
+    expect(secured.thrust).toBeCloseTo(s.thrust);
+    expect(warnings(secured)).not.toContain('ENG 2 OUT');
+
+    const healthy = jammedAircraft();
+    healthy.fly(6, { throttle: 1 });
+    expect(s.thrust / healthy.s.thrust).toBeGreaterThan(0.45);
+    expect(s.thrust / healthy.s.thrust).toBeLessThan(0.55);
+  });
+
+  it('relights a flamed-out engine but not a damaged one', () => {
+    for (const [fault, mode] of [['flameout', 'running'], ['damaged', 'off']] as const) {
+      const { s, fly } = withFailure(fault);
+      fly(3, manual);
+      expect(s.engines[1].mode).toBe('off');
+      fly(dt, { ...manual, ignition: true });
+      expect(s.engines[1].mode).toBe('starting');
+      fly(8, manual);
+      expect(s.engines[1].mode).toBe(mode);
+      expect(s.engines[0].mode).toBe('running');
+    }
+  });
+
+  it('puts out a fire for good when secured, without touching the other engine', () => {
+    const { s, fly } = withFailure('fire');
+    fly(3, manual);
+    expect(warnings(s)).toContain('ENG 2 FIRE');
+    expect(s.engines[1].mode).toBe('running');
+    fly(dt, { engineSecure: true });
+    expect(s.engines[1]).toMatchObject({ mode: 'off', fire: null, feathered: true });
+    fly(3, { ...manual, ignition: true });
+    expect(s.engines.map((e) => e.mode)).toEqual(['running', 'off']);
+  });
+
+  it('destroys the aircraft if a fire is ignored, and the wreck falls to the ground', () => {
+    const { s, fly } = withFailure('fire');
+    fly(physicsConfig.engine.fireLimitSeconds - 1, manual);
+    expect(s.crashed).toBeNull();
+    fly(4, manual);
+    expect(s.crashed).toBe('ENGINE FIRE');
+    const height = s.y;
+    expect(height).toBeGreaterThan(20);
+    const idle = { ...new Autopilot(destinationRunway()).update(s, dt) };
+    stepAircraft(s, idle, null, dt, []);
+    expect(height - s.y).toBeLessThan(1);
+    for (let i = 0; i < 20 / dt; i++) stepAircraft(s, idle, null, dt, []);
+    expect(s.y).toBeCloseTo(1.5, 1);
+  });
+
+  it('waits until the aircraft is well clear of the ground', () => {
+    const { s, fly } = withFailure('fire', 0);
+    s.radioAlt = s.y = 40;
+    fly(1);
+    expect(s.engineFailure).not.toBeNull();
+  });
+
+  it('can still be landed on one engine', () => {
+    const { s, fly } = withFailure('fire');
+    fly(220);
+    expect(s.crashed).toBeNull();
+    expect(s.engines[1].mode).toBe('off');
+    expect(s.legs[0].contact).toBe(true);
+    expect(Math.abs(s.vx)).toBeLessThan(2);
   });
 });

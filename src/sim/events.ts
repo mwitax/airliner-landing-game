@@ -8,4 +8,4 @@ export type SimEvent =
   | { type: 'crash'; reason: string; x: number; speed: number }
   | { type: 'gear'; what: 'moving' | 'lockedDown' | 'lockedUp' }
   | { type: 'flaps'; stage: number }
-  | { type: 'engine'; what: 'starter' | 'lightoff' | 'shutdown' };
+  | { type: 'engine'; what: 'starter' | 'lightoff' | 'shutdown' | 'failed' };

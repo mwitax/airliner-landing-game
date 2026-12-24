@@ -28,6 +28,7 @@ function hold(s: AircraftState): PilotCommands {
     gearAlternate: false,
     ignition: false,
     cutoff: false,
+    engineSecure: false,
   };
 }
 
@@ -108,7 +109,7 @@ describe('flight model', () => {
       ignite = false;
       return c;
     }, events);
-    expect(s.engine.mode).toBe('running');
+    expect(s.engines.map((e) => e.mode)).toEqual(['running', 'running']);
     expect(events.some((e) => e.type === 'engine' && e.what === 'lightoff')).toBe(true);
 
     let liftoffX: number | null = null;

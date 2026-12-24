@@ -10,7 +10,8 @@ import { createAircraft, settleOnGround, stepAircraft, type AircraftState, type 
 import { airPathAngle, approachLights } from '../sim/approach';
 import { Autopilot } from '../sim/autopilot';
 import type { SimEvent } from '../sim/events';
-import { rollFailure } from '../sim/failures';
+import { needsSecuring } from '../sim/engine';
+import { rollEngineFailure, rollFailure } from '../sim/failures';
 import { createTrimmedAircraft } from '../sim/trim';
 import { viewFromState, lerpView, type AircraftView } from '../sim/view';
 import { randomWind, WindField } from '../sim/wind';
@@ -40,7 +41,12 @@ type Mode = 'menu' | 'flying' | 'paused' | 'results' | 'replay';
 export type Scenario = 'approach' | 'flight';
 
 const APPROACH_HINT = 'G  Gear down    ·    F  Flaps 2    ·    Aim for two white and two red lights';
-const JAM_HINT = 'Gear jammed: press E for alternate extension. It is slow, so climb if you are low';
+/** Prompts that stay up until the pilot deals with the failure. */
+const FAILURE_HINTS = {
+  fire: 'Engine fire: press R to shut it down and fire the extinguisher',
+  engineOut: 'Engine out: press I to try a relight, or R to feather it and cut the drag',
+  gear: 'Gear jammed: press E for alternate extension. It is slow, so climb if you are low',
+};
 const FLAP_HINT = 'Flaps jammed: land with what you have, at the higher magenta REF speed';
 const LIGHTING: { id: TimeOfDay | 'random'; label: string }[] = [
   { id: 'golden', label: 'Golden hour' },
@@ -212,6 +218,7 @@ export class Game {
     const failure = rollFailure(seed, FAILURES[this.failureIndex].rate);
     this.sim.gearJammed = failure === 'gear';
     this.sim.flapsJammed = failure === 'flaps';
+    this.sim.engineFailure = rollEngineFailure(seed, failure);
     this.flapJamExplained = false;
     this.autopilot = this.dev.autopilot ? new Autopilot(destinationRunway()) : null;
     this.resetFlightState(scenario === 'approach');
@@ -256,6 +263,8 @@ export class Game {
       gearAlternate: false,
       ignition: false,
       cutoff: false,
+      // Once the landing is over, the ground crew put out any fire.
+      engineSecure: true,
     };
   }
 
@@ -276,7 +285,7 @@ export class Game {
     const tags: string[] = [];
     for (const e of this.events) {
       this.landing.onEvent(e, this.sim);
-      const tag = this.handleEvent(e, silent);
+      const tag = this.handleEvent(e, silent, tags);
       if (tag) tags.push(tag);
     }
     this.landing.update(this.sim);
@@ -308,8 +317,8 @@ export class Game {
     }
   }
 
-  /** Plays one-shot sounds and returns a replay tag for the event. */
-  private handleEvent(e: SimEvent, silent: boolean): string | null {
+  /** `tags` holds this step's earlier tags: two engines doing the same thing make one sound. Plays one-shot sounds and returns a replay tag for the event. */
+  private handleEvent(e: SimEvent, silent: boolean, tags: string[]): string | null {
     let tag: string | null = null;
     switch (e.type) {
       case 'touch':
@@ -323,7 +332,7 @@ export class Game {
         tag = 'click';
         break;
       case 'engine':
-        tag = e.what === 'lightoff' ? 'lightoff' : e.what === 'starter' ? 'starter' : 'click';
+        tag = e.what === 'lightoff' ? 'lightoff' : e.what === 'starter' ? 'starter' : e.what === 'failed' ? 'clunk' : 'click';
         break;
       case 'crash':
         tag = 'crash';
@@ -331,6 +340,7 @@ export class Game {
       default:
         break;
     }
+    if (e.type === 'engine' && tag && tags.includes(tag)) return null;
     if (tag && !silent && this.mode !== 'menu') this.playTag(tag);
     if (e.type === 'touch' && e.leg === 'main' && this.mode === 'flying' && !this.tdFlash) {
       const flash = this.landing.touchdownFlash();
@@ -691,11 +701,18 @@ export class Game {
       this.hint = null;
       return;
     }
-    if (v.gearStuck) {
-      if (this.hint?.text !== JAM_HINT) this.hint = { text: JAM_HINT, at: this.clock };
+    const failureHint = v.engines.some((e) => e.fire !== null)
+      ? FAILURE_HINTS.fire
+      : v.engines.some(needsSecuring)
+        ? FAILURE_HINTS.engineOut
+        : v.gearStuck
+          ? FAILURE_HINTS.gear
+          : null;
+    if (failureHint) {
+      if (this.hint?.text !== failureHint) this.hint = { text: failureHint, at: this.clock };
       return;
     }
-    if (this.hint?.text === JAM_HINT) this.hint = null;
+    if (this.hint && Object.values(FAILURE_HINTS).includes(this.hint.text)) this.hint = null;
     if (v.flapsStuck && !this.flapJamExplained) {
       this.flapJamExplained = true;
       this.hint = { text: FLAP_HINT, at: this.clock };
@@ -714,7 +731,7 @@ export class Game {
     if (this.hint.text.startsWith('Reverse') || this.hint.text.startsWith('Cruise') || this.hint.text === FLAP_HINT) {
       if (age > 7 || v.reverse > 0) this.hint = null;
     } else if (this.scenario === 'flight') {
-      if (v.engineMode === 'running' && this.hint.text.startsWith('Press I')) {
+      if (v.engines.some((e) => e.mode === 'running') && this.hint.text.startsWith('Press I')) {
         this.hint = { text: 'Full throttle (↑), rotate at 105 kt (←), then gear up (G)', at: this.clock };
       } else if (v.radioAlt > 60 && this.hint.text.startsWith('Full throttle')) {
         this.hint = { text: `Fly to ${dest.name}, then descend onto the 3° glide path`, at: this.clock };
@@ -731,7 +748,7 @@ export class Game {
     const flying = !v.legContact.some(Boolean);
     const stallWarning = flying && v.airspeed > 20 && v.alpha > flapParams(v.flapsPos).stallAlpha - physicsConfig.limits.stallWarningMargin;
     this.audio.update({
-      n: v.n,
+      n: v.engines.map((e) => e.n),
       thrustFrac: v.thrust / physicsConfig.engine.maxStaticThrust,
       reverse: v.reverser,
       airspeed: v.airspeed,
@@ -822,7 +839,7 @@ export class Game {
       `fps ${this.fps.toFixed(0)}  mode ${this.mode}  t ${s.t.toFixed(1)}`,
       `alpha ${(v.alpha * RAD).toFixed(2)}°  gamma ${(v.gamma * RAD).toFixed(2)}°  pitch ${(v.pitch * RAD).toFixed(2)}°`,
       `CL ${s.cl.toFixed(3)}  stall ${s.stall.toFixed(2)}  buffet ${s.buffet.toFixed(2)}  GE ${s.groundEffect.toFixed(2)}`,
-      `thrust ${(s.thrust / 1000).toFixed(1)} kN  N ${(s.engine.n * 100).toFixed(1)}%  rev ${s.reverse.toFixed(2)}/${s.reverser.toFixed(2)}  g ${s.gLoad.toFixed(2)}`,
+      `thrust ${(s.thrust / 1000).toFixed(1)} kN  N ${s.engines.map((e) => (e.n * 100).toFixed(1)).join('/')}%  rev ${s.reverse.toFixed(2)}/${s.reverser.toFixed(2)}  g ${s.gLoad.toFixed(2)}`,
       `wind ${(-v.windX / KT).toFixed(1)} kt head  ${v.windY.toFixed(2)} m/s vert`,
       `elev ${v.elevator.toFixed(2)}  stick ${v.stick.toFixed(2)}  trim ${s.trim.toFixed(2)}`,
       `legs ${s.legs.map((l) => `${l.compression.toFixed(2)}m/${(l.load / 1000).toFixed(0)}kN`).join('  ')}`,

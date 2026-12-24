@@ -35,6 +35,7 @@ export class Controls {
   private gearAlternate = false;
   private ignition = false;
   private cutoff = false;
+  private engineSecure = false;
   /** The lever is held against the idle gate; reverse needs the key released and pressed again. */
   private gated = false;
 
@@ -49,6 +50,7 @@ export class Controls {
     this.gearAlternate = false;
     this.ignition = false;
     this.cutoff = false;
+    this.engineSecure = false;
   }
 
   /** Continuous controls, called every physics step. `onGround` is weight on the main wheels. */
@@ -102,6 +104,9 @@ export class Controls {
         if (shift) this.cutoff = true;
         else this.ignition = true;
         return true;
+      case 'KeyR':
+        this.engineSecure = true;
+        return true;
       case 'KeyX':
         // Same as pulling back to the gate: reverse needs a fresh press of the key.
         this.throttle = 0;
@@ -124,10 +129,12 @@ export class Controls {
       gearAlternate: this.gearAlternate,
       ignition: this.ignition,
       cutoff: this.cutoff,
+      engineSecure: this.engineSecure,
     };
     this.gearAlternate = false;
     this.ignition = false;
     this.cutoff = false;
+    this.engineSecure = false;
     return cmd;
   }
 }

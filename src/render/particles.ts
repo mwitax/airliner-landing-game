@@ -88,6 +88,12 @@ export class Particles {
     }
   }
 
+  /** Flame and smoke streaming back from a burning engine. */
+  engineFire(x: number, y: number, vx: number): void {
+    this.emit('fire', x, y, 0, vx * 0.9, (Math.random() - 0.5) * 2, 0.2 + Math.random() * 0.2, 0.4, 1.5);
+    this.emit('blackSmoke', x - 2, y, 0, vx * 0.7, Math.random(), 0.8 + Math.random() * 0.8, 0.5, 1.8);
+  }
+
   /** Burning wreck: fire and a column of black smoke. */
   burn(x: number, y: number): void {
     this.emit('fire', x + (Math.random() - 0.5) * 14, y + Math.random() * 1.5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 2, 2 + Math.random() * 3, 0.6 + Math.random() * 0.5, 1.2 + Math.random(), 1.5);

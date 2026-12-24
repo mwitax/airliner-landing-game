@@ -372,36 +372,40 @@ function systems(ctx: Ctx, d: HudData, x: number, y: number, w: number, h: numbe
   const v = d.view;
   roundRect(ctx, x, y, w, h, 8, 'rgba(255,255,255,0.03)', UI.line);
 
-  // N1 gauge.
-  const gx = x + 52;
-  const gy = y + 62;
-  const r = 38;
+  // N1 gauges, one per engine.
+  const r = 19;
   const a0 = Math.PI * 0.8;
   const a1 = Math.PI * 2.2;
   const angleOf = (n: number) => a0 + (a1 - a0) * clamp(n, 0, 1.05) / 1.05;
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-  ctx.beginPath();
-  ctx.arc(gx, gy, r, a0, a1);
-  ctx.stroke();
-  ctx.strokeStyle = v.engineMode === 'running' ? UI.green : v.engineMode === 'starting' ? UI.amber : UI.red;
-  ctx.beginPath();
-  ctx.arc(gx, gy, r, a0, angleOf(v.n));
-  ctx.stroke();
-  if (v.engineMode === 'running') {
-    const cmdA = angleOf(leverTargetN(v.throttle, v.reverse));
-    ctx.strokeStyle = UI.cyan;
-    ctx.lineWidth = 3;
+  const gy = y + 48;
+  label(ctx, 'N1 %', x + 34, y + 9);
+  v.engines.forEach((e, i) => {
+    const gx = x + 26 + i * 44;
+    const color = e.fire !== null || e.mode === 'off' ? UI.red : e.mode === 'running' ? UI.green : UI.amber;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
     ctx.beginPath();
-    ctx.moveTo(gx + Math.cos(cmdA) * (r - 9), gy + Math.sin(cmdA) * (r - 9));
-    ctx.lineTo(gx + Math.cos(cmdA) * (r + 7), gy + Math.sin(cmdA) * (r + 7));
+    ctx.arc(gx, gy, r, a0, a1);
     ctx.stroke();
-  }
-  text(ctx, `${(v.n * 100).toFixed(0)}`, gx, gy - 2, 20, UI.white, 'center', 700);
-  text(ctx, 'N1 %', gx, gy + 16, 9, UI.dim, 'center', 700, UI.sans);
-  const engLabel = v.engineMode === 'running' ? 'RUN' : v.engineMode === 'starting' ? 'START' : 'OFF';
-  const engColor = v.engineMode === 'running' ? UI.green : v.engineMode === 'starting' ? UI.amber : UI.red;
-  text(ctx, `ENG ${engLabel}`, gx, y + h - 34, 11, engColor, 'center', 700);
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, a0, angleOf(e.n));
+    ctx.stroke();
+    if (e.mode === 'running') {
+      const cmdA = angleOf(leverTargetN(v.throttle, v.reverse));
+      ctx.strokeStyle = UI.cyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx + Math.cos(cmdA) * (r - 5), gy + Math.sin(cmdA) * (r - 5));
+      ctx.lineTo(gx + Math.cos(cmdA) * (r + 4), gy + Math.sin(cmdA) * (r + 4));
+      ctx.stroke();
+    }
+    text(ctx, `${(e.n * 100).toFixed(0)}`, gx, gy, 13, UI.white, 'center', 700);
+    text(ctx, `ENG ${i + 1}`, gx, gy + 24, 9, UI.dim, 'center', 700, UI.sans);
+    const state = e.fire !== null ? 'FIRE' : e.mode === 'running' ? 'RUN' : e.mode === 'starting' ? 'START' : 'OFF';
+    text(ctx, state, gx, y + h - 34, 11, color, 'center', 700);
+  });
+  const gx = x + 48;
   // Green once the blades are fully in reverse pitch, amber while they move.
   const revColor = v.reverser > 0.98 ? UI.green : v.reverser > 0.02 ? UI.amber : UI.dim;
   if (v.reverser > 0.02) {

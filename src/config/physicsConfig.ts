@@ -173,6 +173,12 @@ export const physicsConfig = {
     windmillPerMs: 0.0025,
     windmillMax: 0.3,
     windmillTime: 3,
+    /** Drag coefficient of a dead engine's propeller until it is feathered. Also stands in for the yaw a side view cannot show. */
+    windmillingCd: 0.02,
+    /** An engine fire destroys the aircraft after this long, seconds. */
+    fireLimitSeconds: 60,
+    /** Engine failures wait until the aircraft is this high, metres. */
+    failureMinHeight: 60,
     /**
      * Propeller reverse, used on the ground only. The lever goes past idle into
      * reverse, the blades swing through flat pitch and the engines spool up.

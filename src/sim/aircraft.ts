@@ -2,8 +2,9 @@ import { isOnRunwaySurface } from '../config/gameConfig';
 import { physicsConfig, type GearLegConfig } from '../config/physicsConfig';
 import { approach, clamp, expApproach, FPM, KT, wrapAngle } from '../core/math';
 import { aeroCoefficients, airDensity } from './aero';
-import { createEngine, engineThrust, stepEngine, targetN, type EngineState } from './engine';
+import { createEngine, engineThrust, failEngine, isWindmilling, stepEngine, type EngineState } from './engine';
 import type { SimEvent } from './events';
+import type { EngineFailure } from './failures';
 import type { WindField, WindSample } from './wind';
 
 const P = physicsConfig;
@@ -11,7 +12,7 @@ const G = P.environment.gravity;
 const MASS = P.airframe.mass;
 const INERTIA = P.airframe.pitchInertia;
 
-/** What the pilot is asking for this step. Selector positions are absolute; `ignition` and `cutoff` are one-shot. */
+/** What the pilot is asking for this step. Selector positions are absolute; `ignition`, `cutoff` and `engineSecure` are one-shot. */
 export interface PilotCommands {
   /** -1..1, positive pulls the nose up. */
   stick: number;
@@ -26,6 +27,7 @@ export interface PilotCommands {
   gearAlternate: boolean;
   ignition: boolean;
   cutoff: boolean;
+  engineSecure: boolean;
 }
 
 export interface LegState {
@@ -77,7 +79,9 @@ export interface AircraftState {
   /** The gear should be extending but the jam is holding it. */
   gearStuck: boolean;
   spoilers: number;
-  engine: EngineState;
+  engines: EngineState[];
+  /** An engine failure still to come. */
+  engineFailure: EngineFailure | null;
   legs: LegState[];
   tailContact: boolean;
   crashed: string | null;
@@ -144,7 +148,8 @@ export function createAircraft(init: AircraftInit): AircraftState {
     gearAlternate: false,
     gearStuck: false,
     spoilers: 0,
-    engine: createEngine(running, throttle),
+    engines: [createEngine(running, throttle), createEngine(running, throttle)],
+    engineFailure: null,
     legs: P.gear.legs.map(newLeg),
     tailContact: false,
     crashed: null,
@@ -160,7 +165,6 @@ export function createAircraft(init: AircraftInit): AircraftState {
     radioAlt: 0,
     wind: { wx: 0, wy: 0 },
   };
-  if (running) s.engine.n = targetN(throttle);
   s.radioAlt = mainWheelHeight(s);
   return s;
 }
@@ -177,6 +181,7 @@ export function settleOnGround(s: AircraftState): void {
     gearAlternate: false,
     ignition: false,
     cutoff: false,
+    engineSecure: false,
   };
   const dt = 1 / P.sim.hz;
   const sink: SimEvent[] = [];
@@ -243,22 +248,30 @@ function bodyCrashReason(s: AircraftState, id: string): string {
   return 'FUSELAGE IMPACT';
 }
 
-/** After a crash the wreck slides to a stop on its belly. */
+/** After a crash the wreck falls if it was in the air, then slides to a stop on its belly. */
 function stepWreck(s: AircraftState, dt: number): void {
-  s.vx = approach(s.vx, 0, 0.45 * G, dt);
-  s.vy = 0;
   s.pitchRate = 0;
-  s.pitch = expApproach(s.pitch, 0.02, 0.35, dt);
-  s.y = expApproach(s.y, 1.5, 0.2, dt);
+  if (s.y > 5) {
+    s.vy -= G * dt;
+    s.y += s.vy * dt;
+  } else {
+    s.vx = approach(s.vx, 0, 0.45 * G, dt);
+    s.vy = 0;
+    s.pitch = expApproach(s.pitch, 0.02, 0.35, dt);
+    s.y = expApproach(s.y, 1.5, 0.2, dt);
+  }
   s.x += s.vx * dt;
   s.airspeed = Math.abs(s.vx);
-  s.engine.mode = 'off';
-  s.engine.n = expApproach(s.engine.n, 0, 1.5, dt);
+  for (const e of s.engines) {
+    e.mode = 'off';
+    e.fire = null;
+    e.n = expApproach(e.n, 0, 1.5, dt);
+  }
   s.thrust = 0;
   s.spoilers = 0;
   s.stall = 0;
   s.buffet = 0;
-  s.radioAlt = 0;
+  s.radioAlt = Math.max(0, s.y - 1.5);
   s.tailContact = false;
   for (const leg of s.legs) {
     leg.contact = false;
@@ -320,7 +333,20 @@ export function stepAircraft(
   if (prevGear < 1 && s.gearPos >= 1) events.push({ type: 'gear', what: 'lockedDown' });
   if (prevGear > 0 && s.gearPos <= 0) events.push({ type: 'gear', what: 'lockedUp' });
 
-  stepEngine(s.engine, s.throttle, s.reverse, s.airspeed, cmd, dt, events);
+  if (s.engineFailure && s.radioAlt > P.engine.failureMinHeight) {
+    s.engineFailure.delay -= dt;
+    if (s.engineFailure.delay <= 0) {
+      failEngine(s.engines[s.engineFailure.engine], s.engineFailure.fault, events);
+      s.engineFailure = null;
+    }
+  }
+  for (const e of s.engines) {
+    stepEngine(e, s.throttle, s.reverse, s.airspeed, cmd, dt, events);
+    if ((e.fire ?? 0) > P.engine.fireLimitSeconds) {
+      crash(s, 'ENGINE FIRE', events);
+      return;
+    }
+  }
 
   s.stick = clamp(cmd.stick, -1, 1);
   if (!weightOnWheels && Math.abs(s.stick) > 0.02) {
@@ -358,14 +384,15 @@ export function stepAircraft(
 
   const S = P.airframe.wingArea;
   const lift = q * S * aero.cl;
-  const drag = q * S * aero.cd;
+  const windmilling = s.engines.filter(isWindmilling).length;
+  const drag = q * S * (aero.cd + P.engine.windmillingCd * windmilling);
   const cg = Math.cos(gamma);
   const sg = Math.sin(gamma);
   let fx = -drag * cg - lift * sg;
   let fy = -drag * sg + lift * cg;
   let m = q * S * P.airframe.meanChord * aero.cm;
 
-  const thrust = engineThrust(s.engine, V, s.y, s.reverser, weightOnWheels);
+  const thrust = s.engines.reduce((sum, e) => sum + engineThrust(e, V, s.y, s.reverser, weightOnWheels) / 2, 0);
   fx += thrust * c;
   fy += thrust * sn;
   m += thrust * P.pitch.thrustArm;
