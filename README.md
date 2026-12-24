@@ -17,13 +17,19 @@ Click or press a key once in the page to turn on sound (browsers block audio unt
 
 On the menu, press **L** to cycle lighting and **V** to cycle wind, or click the setting.
 Lighting starts at golden hour. Variable wind generates a new forecast each flight.
-Try Calm for practice, then Breezy or Gusty. Press **1** for final approach or **2** for the full flight.
+Try Calm for practice, then Breezy or Gusty. Press **F** to set how often failures occur (off by default). Press **1** for final approach or **2** for the full flight.
 
 On final, lower the gear with **G** and select flaps 2 with **F**. Aim for two white and
 two red PAPI lights. More white means high, more red means low. The cyan target vertical
 speed follows the current groundspeed on a 3° path. The magenta REF is the full-flap
 landing reference speed. As the runway comes up, ease the nose up with **Shift + ←**,
 bring the power to idle with **X**, then brake with **Space** after touchdown.
+
+## Failures
+
+With failures on, the landing gear may jam: you select gear down, the gear stays up and
+**GEAR JAMMED** lights. Press **E** to let it fall under gravity. That takes 25 seconds
+instead of 6 and the gear then stays down, so lower the gear early or climb to buy time.
 
 ## Controls
 
@@ -33,6 +39,7 @@ bring the power to idle with **X**, then brake with **Space** after touchdown.
 | ↑ ↓ / W S | Throttle up / down, X for idle; ↓ again at idle on the ground for reverse |
 | F / Shift+F | Flaps down / up one stage (0, 1, 2) |
 | G | Landing gear |
+| E | Alternate gear extension, with the gear lever down |
 | Space / B | Wheel brakes |
 | I / Shift+I | Engine start or relight / shutdown |
 | H | Toggle the best-landing ghost |

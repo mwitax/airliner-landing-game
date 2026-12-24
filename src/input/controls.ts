@@ -32,6 +32,7 @@ export class Controls {
   brakes = 0;
   flapsSelect = 0;
   gearDown = true;
+  private gearAlternate = false;
   private ignition = false;
   private cutoff = false;
   /** The lever is held against the idle gate; reverse needs the key released and pressed again. */
@@ -45,6 +46,7 @@ export class Controls {
     this.brakes = 0;
     this.flapsSelect = s.flapsSelect;
     this.gearDown = s.gearDown;
+    this.gearAlternate = false;
     this.ignition = false;
     this.cutoff = false;
   }
@@ -93,6 +95,9 @@ export class Controls {
       case 'KeyG':
         this.gearDown = !this.gearDown;
         return true;
+      case 'KeyE':
+        this.gearAlternate = true;
+        return true;
       case 'KeyI':
         if (shift) this.cutoff = true;
         else this.ignition = true;
@@ -116,9 +121,11 @@ export class Controls {
       brakes: this.brakes,
       flapsSelect: this.flapsSelect,
       gearDown: this.gearDown,
+      gearAlternate: this.gearAlternate,
       ignition: this.ignition,
       cutoff: this.cutoff,
     };
+    this.gearAlternate = false;
     this.ignition = false;
     this.cutoff = false;
     return cmd;

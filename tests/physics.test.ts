@@ -25,6 +25,7 @@ function hold(s: AircraftState): PilotCommands {
     brakes: 0,
     flapsSelect: s.flapsSelect,
     gearDown: s.gearDown,
+    gearAlternate: false,
     ignition: false,
     cutoff: false,
   };

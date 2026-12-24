@@ -189,6 +189,8 @@ export const physicsConfig = {
 
   gear: {
     extendTime: 6,
+    /** Alternate extension: the gear falls and locks under gravity, much slower than the hydraulics. */
+    alternateExtendTime: 25,
     retractTime: 7,
     /** Maximum speed with the gear down (VLE), knots. */
     maxExtendedSpeedKt: 185,

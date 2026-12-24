@@ -22,6 +22,8 @@ export interface PilotCommands {
   brakes: number;
   flapsSelect: number;
   gearDown: boolean;
+  /** One-shot: release the gear to fall under gravity. Needs the lever down. */
+  gearAlternate: boolean;
   ignition: boolean;
   cutoff: boolean;
 }
@@ -64,6 +66,12 @@ export interface AircraftState {
   gearDown: boolean;
   /** 0 retracted .. 1 down and locked. */
   gearPos: number;
+  /** Failure: the hydraulics cannot extend the gear. */
+  gearJammed: boolean;
+  /** The gear has been released by alternate extension and cannot be retracted again. */
+  gearAlternate: boolean;
+  /** The gear should be extending but the jam is holding it. */
+  gearStuck: boolean;
   spoilers: number;
   engine: EngineState;
   legs: LegState[];
@@ -126,6 +134,9 @@ export function createAircraft(init: AircraftInit): AircraftState {
     flapsPos: flaps,
     gearDown,
     gearPos: gearDown ? 1 : 0,
+    gearJammed: false,
+    gearAlternate: false,
+    gearStuck: false,
     spoilers: 0,
     engine: createEngine(running, throttle),
     legs: P.gear.legs.map(newLeg),
@@ -157,6 +168,7 @@ export function settleOnGround(s: AircraftState): void {
     brakes: 1,
     flapsSelect: s.flapsSelect,
     gearDown: true,
+    gearAlternate: false,
     ignition: false,
     cutoff: false,
   };
@@ -288,10 +300,16 @@ export function stepAircraft(
     s.gearDown = cmd.gearDown;
     events.push({ type: 'gear', what: 'moving' });
   }
-  const gearTarget = s.gearDown || weightOnWheels ? 1 : 0;
+  if (cmd.gearAlternate && s.gearDown && s.gearPos < 1 && !s.gearAlternate) {
+    s.gearAlternate = true;
+    events.push({ type: 'gear', what: 'moving' });
+  }
+  const gearTarget = s.gearDown || s.gearAlternate || weightOnWheels ? 1 : 0;
+  s.gearStuck = s.gearJammed && !s.gearAlternate && gearTarget > s.gearPos;
   const prevGear = s.gearPos;
-  const gearRate = 1 / (gearTarget > s.gearPos ? P.gear.extendTime : P.gear.retractTime);
-  s.gearPos = approach(s.gearPos, gearTarget, gearRate, dt);
+  const extendTime = s.gearAlternate ? P.gear.alternateExtendTime : P.gear.extendTime;
+  const gearRate = 1 / (gearTarget > s.gearPos ? extendTime : P.gear.retractTime);
+  if (!s.gearStuck) s.gearPos = approach(s.gearPos, gearTarget, gearRate, dt);
   if (prevGear < 1 && s.gearPos >= 1) events.push({ type: 'gear', what: 'lockedDown' });
   if (prevGear > 0 && s.gearPos <= 0) events.push({ type: 'gear', what: 'lockedUp' });
 
